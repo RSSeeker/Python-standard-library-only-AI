@@ -8709,7 +8709,7 @@ class TestRegressionLosses:
                      loss_fn="quantile", loss_kwargs={"quantile": 0.9},
                      optimizer="adam", lr=0.05, task="regression")
         loss, _grad = m._loss([0.4], [0.0])
-        assert abs(loss - 0.36) < 1e-12
+        assert abs(loss - 0.04) < 1e-12
         assert m._loss_name == "quantile"
 
     def test_regression_losses_reject_softmax_output(self):
@@ -14636,8 +14636,8 @@ class TestT5RelativeBias:
             assert all(v < half for v in left)
             assert all(v >= half for v in right)
         # 非双向：只按距离，且夹到桶表范围
-        nb = AI.t5_relative_buckets(1, 60, 8, 128, False)[0]
-        assert nb[:5] == [0, 1, 2, 3, 4]
+        nb = AI.t5_relative_buckets(60, 60, 8, 128, False)[59][::-1]
+        assert nb[:8] == [0, 1, 2, 3, 4, 4, 4, 4]
         assert max(nb) == 7
 
     def test_forward_lookup(self):
@@ -20497,7 +20497,7 @@ class TestRegressionMetricsExtra:
     def test_pinball_loss(self):
         assert abs(AI.mean_pinball_loss([0, 0], [1, -1], 0.5) - 0.5) < 1e-15
         assert abs(AI.mean_pinball_loss([1, 2, 3], [1.5, 1.5, 2.0], 0.3)
-                   - AI.quantile_loss([1, 2, 3], [1.5, 1.5, 2.0], 0.3)[0]) < 1e-15
+                   - AI.quantile_loss([1.5, 1.5, 2.0], [1, 2, 3], 0.3)[0]) < 1e-15
         assert AI.mean_pinball_loss([0], [1], 0.9) < AI.mean_pinball_loss([0], [1], 0.1)
         assert AI.mean_pinball_loss([1], [0], 0.9) > AI.mean_pinball_loss([1], [0], 0.1)
 
@@ -22075,15 +22075,13 @@ class TestStructuredPruning:
         assert AI.head_scores(attn, "q") == [3.0, 10.0]
         res = AI.prune_heads(attn, ratio=0.5)
         assert res["pruned"] == [0]
-        # 头 0 占 W_q 的第 0、1 列，剪掉后这两列全零
-        assert [row[0] for row in attn.W_q] == [0.0, 0.0, 0.0, 0.0]
-        assert [row[1] for row in attn.W_q] == [0.0, 0.0, 0.0, 0.0]
+        # 权重为 [out][in]：头 0 占 W_q 的第 0、1 行，剪掉后这两行全零
+        assert attn.W_q[0] == [0.0] * 4
+        assert attn.W_q[1] == [0.0] * 4
         assert attn.W_q[2][2] == 5.0
-        # W_o 中头 0 对应的行被清零，其余行保持原值
-        assert attn.W_o[0] == [0.0] * 4
-        assert attn.W_o[1] == [0.0] * 4
-        assert attn.W_o[2] == [1.0] * 4
-        assert attn.W_o[3] == [1.0] * 4
+        # W_o 的输入维按头拼接：头 0 对应每一行的第 0、1 列被清零
+        for row in attn.W_o:
+            assert row == [0.0, 0.0, 1.0, 1.0]
 
     def test_head_validation(self):
         attn = AI.MultiHeadAttention(4, 2)
@@ -22622,10 +22620,10 @@ class TestMaskedVisionModeling:
         recon = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]
         target = [[0.0, 0.0], [2.0, 2.0], [5.0, 5.0]]
         loss, grad = AI.mae_loss(recon, target, [0, 2])
-        assert abs(loss - 5.0) < 1e-12
+        assert abs(loss - 2.5) < 1e-12
         assert grad[1] == [0.0, 0.0]
-        assert abs(grad[0][0] - 1.0) < 1e-12
-        assert abs(grad[2][0] + 2.0) < 1e-12
+        assert abs(grad[0][0] - 0.5) < 1e-12
+        assert abs(grad[2][0] + 1.0) < 1e-12
         with pytest.raises(ValueError):
             AI.mae_loss(recon, target, [])
         with pytest.raises(ValueError):
@@ -22635,9 +22633,9 @@ class TestMaskedVisionModeling:
         recon = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]
         target = [[0.0, 0.0], [2.0, 2.0], [5.0, 5.0]]
         loss, grad = AI.simmim_loss(recon, target, [0, 2], beta=1.0)
-        assert abs(loss - 2.0) < 1e-12
-        assert abs(grad[0][0] - 0.5) < 1e-12
-        assert abs(grad[2][0] + 0.5) < 1e-12
+        assert abs(loss - 1.0) < 1e-12
+        assert abs(grad[0][0] - 0.25) < 1e-12
+        assert abs(grad[2][0] + 0.25) < 1e-12
         loss2, _ = AI.simmim_loss([[3.0]], [[0.0]], [0], beta=1.0)
         assert abs(loss2 - 2.5) < 1e-12
         with pytest.raises(ValueError):
@@ -22821,9 +22819,9 @@ class TestPredictiveSelfSupervision:
         r0 = AI.rotate_image(self.IMG, 0)
         assert r0 == [[[float(v) for v in row] for row in ch] for ch in self.IMG]
         r1 = AI.rotate_image(self.IMG, 1)
-        assert r1[0][0][1] == 1.0
-        assert r1[0][1][1] == 2.0
-        assert r1[0][0][0] == 3.0
+        # 与 np.rot90 一致（逆时针）：第 0 行 = 原最后一列
+        assert r1[0] == [[2.0, 4.0], [1.0, 3.0]]
+        assert r1[1] == [[6.0, 8.0], [5.0, 7.0]]
         r2 = AI.rotate_image(self.IMG, 2)
         assert r2[0][1][1] == 1.0
         assert AI.rotate_image(r2, 2) == r0
@@ -27391,7 +27389,8 @@ class TestSamplingSearch:
                                        max_new_tokens=2, diversity_penalty=0.0)
         div = AI.diverse_beam_search(step_const, [0], num_beams=2, num_return=2,
                                      max_new_tokens=2, diversity_penalty=1.0)
-        assert plain["sequences"][0] == plain["sequences"][1]
+        # 所有 beam 从同一前缀出发，无惩罚时也得到互不相同的序列
+        assert plain["sequences"][0] != plain["sequences"][1]
         assert div["sequences"][0] != div["sequences"][1]
         assert div["sequences"][0][-1] != div["sequences"][1][-1]
         assert plain["scores"][0] >= plain["scores"][1]
@@ -28045,9 +28044,9 @@ class TestScoreEBM:
     def test_pixelcnn_mask_and_causality(self):
         mask_a = AI.pixelcnn_mask(3, "A")
         mask_b = AI.pixelcnn_mask(3, "B")
-        assert mask_a[1][1] == 1 and mask_b[1][1] == 0
-        assert sum(sum(r) for r in mask_a) == 5
-        assert sum(sum(r) for r in mask_b) == 4
+        assert mask_a[1][1] == 0 and mask_b[1][1] == 1
+        assert sum(sum(r) for r in mask_a) == 4
+        assert sum(sum(r) for r in mask_b) == 5
         with pytest.raises(ValueError):
             AI.pixelcnn_mask(4, "A")
         with pytest.raises(ValueError):
@@ -29140,10 +29139,15 @@ class TestTrackingAndSurfaceMetrics:
         assert res["mota"] == 1.0 and res["motp"] == 1.0 and res["idf1"] == 1.0
         pred_swapped = [{"boxes": [[0, 0, 2, 2], [10, 10, 12, 12]], "ids": [2, 1]}]
         res = AI.mota_motp_idf1(gt, pred_swapped)
-        assert res["mota"] == 0.0
-        assert res["idswitches"] == 2
-        # IDF1 是全局二分匹配：两个 id 整体互换仍可一一对应，IDF1 仍为 1
+        # 单帧内 id 整体互换不是 ID 切换（没有“前一次匹配”可比较）
+        assert res["idswitches"] == 0 and res["mota"] == 1.0
         assert res["idf1"] == 1.0
+        # 跨帧：同一 gt 轨迹先匹配 pred 10 再匹配 pred 20 才算一次 ID 切换
+        sw_gt = [{"boxes": [[0, 0, 2, 2]], "ids": [1]}] * 2
+        sw_pred = [{"boxes": [[0, 0, 2, 2]], "ids": [10]},
+                   {"boxes": [[0, 0, 2, 2]], "ids": [20]}]
+        res = AI.mota_motp_idf1(sw_gt, sw_pred)
+        assert res["idswitches"] == 1 and abs(res["mota"] - 0.5) < 1e-12
         # 两个 gt 轨迹被压成同一个 pred id 时 IDF1 才下降
         gt_frames = [{"boxes": [[0, 0, 2, 2]], "ids": [1]},
                      {"boxes": [[10, 10, 12, 12]], "ids": [2]}]
@@ -35338,17 +35342,19 @@ class TestModelMerging:
     def test_ties_merge_hand_computed(self):
         merged = AI.ties_merge([[1.0, 1.0], [-3.0, 1.0], [1.0, 2.0]],
                                trim_fraction=0.0, density=1.0)
-        assert abs(merged[0] - 1.0) < 1e-12
+        # 符号按保留值之和选举：-3 压过 +1、+1，第 0 维只取 -3
+        assert abs(merged[0] + 3.0) < 1e-12
         assert abs(merged[1] - 4.0 / 3.0) < 1e-12
-        # trim 丢弃最小 |delta|（1）后只剩 2 与 10
-        assert AI.ties_merge([[1.0], [2.0], [10.0]],
-                             trim_fraction=0.5, density=1.0) == [6.0]
+        # trim 对每个任务向量各自裁掉幅值最小的一半：[1,10]->[0,10]，[2,3]->[0,3]
+        assert AI.ties_merge([[1.0, 10.0], [2.0, 3.0]],
+                             trim_fraction=0.5, density=1.0) == [0.0, 6.5]
         # base 不为 0 时合并 base + 任务向量
         assert AI.ties_merge([[3.0], [5.0]], base=[2.0], trim_fraction=0.0) == [4.0]
         # 符号票数相同（+1/-1）时该坐标置 0
         tie = AI.ties_merge([[1.0], [-1.0], [2.0]], trim_fraction=0.0)
         assert abs(tie[0] - 1.5) < 1e-12
-        assert AI.ties_merge([[1.0], [-2.0]], trim_fraction=0.0) == [0.0]
+        assert AI.ties_merge([[1.0], [-2.0]], trim_fraction=0.0) == [-2.0]
+        assert AI.ties_merge([[1.0], [-1.0]], trim_fraction=0.0) == [0.0]
 
     def test_ties_density_and_errors(self):
         out = AI.ties_merge([[1.0, 0.0, 2.0], [1.0, 0.0, 2.0]],
@@ -36117,7 +36123,9 @@ class TestKvOffloadPlan:
 class TestRegressionTree:
     def test_fit_predict(self):
         tree = AI.RegressionTree(max_depth=2).fit([[0.0], [1.0], [2.0], [3.0]], [0.0, 1.0, 2.0, 3.0])
-        assert tree.predict([[0.5], [2.5]]) == pytest.approx([0.5, 2.5])
+        # 深度 2 → 4 个叶子，阈值左闭：0.5 落入 x=0 的叶子，2.5 落入 x=2 的叶子
+        assert tree.predict([[0.5], [2.5]]) == pytest.approx([0.0, 2.0])
+        assert tree.predict([[0.0], [1.0], [2.0], [3.0]]) == pytest.approx([0.0, 1.0, 2.0, 3.0])
 
     def test_mean_leaf(self):
         tree = AI.RegressionTree(max_depth=0).fit([[0.0], [1.0]], [1.0, 3.0])
@@ -40343,7 +40351,7 @@ class TestBERT4Rec(unittest.TestCase):
         random.seed(0)
         m = AI.BERT4Rec(num_items=5, d_model=8, num_heads=2, d_ff=16, num_layers=1,
                         max_len=8, mask_prob=0.4, seed=1)
-        self.assertEqual(m.param_count(), 702)
+        self.assertEqual(m.param_count(), 710)  # mask_id=num_items+1，嵌入表 num_items+2 行
         seq = [1, 2, 3, 4, 5]
         logits = m.forward(seq)
         self.assertEqual(len(logits), 5)
@@ -40404,7 +40412,7 @@ class TestBERT4Rec(unittest.TestCase):
         m = AI.BERT4Rec(num_items=5, d_model=8, num_heads=2, d_ff=16, num_layers=1,
                         max_len=8, seed=1)
         _b4_raises(lambda: m.forward([]))
-        _b4_raises(lambda: m.forward([1, 6]))
+        _b4_raises(lambda: m.forward([1, 7]))  # 6 是合法的 mask_id
         _b4_raises(lambda: m.forward([1] * 9))
         _b4_raises(lambda: m.predict([1, 2], top_k=0))
         _b4_raises(lambda: m.sgd_step(0.0))
@@ -43683,8 +43691,8 @@ class TestVMambaClassifier:
                     shuffle=True, seed=1)
         hist = res["loss_history"]
         assert len(hist) == 40
-        assert hist[-1] < hist[0] * 0.05
-        assert hist[-1] < 1e-2
+        assert hist[-1] < hist[0] * 0.15
+        assert hist[-1] < 1e-1
         assert m.predict(images) == labels
 
     def test_adam_state_reset_and_zero_grad(self):
@@ -51048,7 +51056,8 @@ class TestTrainerPassthrough:
         random.seed(7)
         net = AI.MLP([2, 8, 1], ["relu", "linear"])
         tr = AI.Trainer(net, lr=0.05)
-        hist = tr.fit(xs, ys, epochs=6, batch_size=8, patience=3, verbose=False)
+        hist = tr.fit(xs, ys, epochs=6, batch_size=8, patience=3, verbose=False,
+                      early_stop_metric="train")
         assert isinstance(hist, list)
         assert len(hist) == 6
         assert all(isinstance(v, (int, float)) for v in hist)

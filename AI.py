@@ -1,7 +1,9 @@
 """
 ================================================================================
   全栈神经网络工具箱（纯 Python 标准库实现，零第三方依赖）
-  - Layer / MLP（全连接层 + 激活函数）
+
+  基础组件
+  - Layer / MLP（全连接层 + 激活函数 + 多种初始化）/ KAN（B 样条边函数）
   - Conv2d（含 groups 分组/深度卷积、dilation 空洞卷积）/ Conv1d / ConvTranspose2d / MaxPool2d（卷积与池化）
   - RNN / LSTM / GRU（循环神经网络家族，含完整 BPTT）
   - Transformer（MultiHeadAttention 支持 causal / RoPE / 滑动窗口 / GQA / 注意力 dropout / KV cache，
@@ -9,27 +11,56 @@
   - CausalLM（因果语言模型）/ Seq2SeqLM（编码器-解码器序列到序列），都支持 padded 批量训练
   - Dropout / DropPath / BatchNorm1d / BatchNorm2d / LayerNorm / RMSNorm / GroupNorm / InstanceNorm（正则化与归一化）
   - Embedding / ResidualBlock / Sequential（基础组件）+ MaxPool2d / AvgPool2d / GlobalAvgPool2d / AdaptiveAvgPool2d（池化）
-  - Adam / AdamW / SGD / SGDMomentum / RMSprop（优化器）
-  - MSE / L1 / Log-Cosh / Quantile / Smooth-L1 / CrossEntropy / Focal / BCE / Huber / KL 损失函数
-  + 类别不平衡损失（Class-Balanced / LDAM / OHEM）
-  + 知识蒸馏（distill_loss 软目标 KL + T² 缩放 / hint_loss 隐藏层对齐）
-  + 偏好对齐（preference_loss：DPO / IPO / SimPO / CPO / ORPO；kto_loss）
-  + 多任务权重（uncertainty_weighting：Kendall 不确定性加权；gradnorm_weights；pcgrad 冲突投影）
-  - 梯度裁剪 / 学习率调度器（StepLR / ExponentialLR / CosineAnnealingLR / WarmupLR）
-  - 训练 / 验证 / 测试集拆分（可分层）+ K 折索引 + Early Stopping + DataLoader
-  - StandardScaler / MinMaxScaler 特征缩放、ascii_plot 训练曲线、grad_check 梯度自检
-  - 训练基础设施：set_seed / Callback 回调 / infer_shapes / predict_batch / 激活与死单元诊断
-  - 评估指标：precision / recall / F1、confusion_matrix、ROC-AUC、top-k、MCC、
-    MAE / RMSE / MAPE / R²、sequence_accuracy、BLEU / ROUGE-L、evaluate_all
-  - 文本处理：TextProcessor（字符级）/ BytePairTokenizer（字节级 BPE，任意 UTF-8 无损往返）
-  - 视觉前端：PatchEmbedding / AttentionPooling / GeMPooling / ViT / MLP-Mixer / UNet / FPN / SegNet；残差变体：
-    ReZero / SkipInit / Pre-LN / Post-LN / Highway
+
+  训练：优化器、损失、调度
+  - 优化器：Adam / AdamW / SGD / SGDMomentum / RMSprop / AdaGrad / AdaDelta / Nadam / RAdam / LARS / LAMB /
+    Ranger / Adan / Prodigy / CAME / Shampoo / Sophia / L-BFGS / 8-bit Adam，以及 SGDW / Lookahead / SWA / EMA
+  - 损失函数：MSE / L1 / Log-Cosh / Quantile / Smooth-L1 / CrossEntropy / Focal / BCE / Huber / KL / Dice / Triplet / InfoNCE
+  - 类别不平衡损失（Class-Balanced / LDAM / OHEM）
+  - 知识蒸馏（distill_loss 软目标 KL + T² 缩放 / hint_loss 隐藏层对齐 / DKD / RKD）
+  - 偏好对齐（preference_loss：DPO / IPO / SimPO / CPO / ORPO；kto_loss）
+  - 多任务权重（uncertainty_weighting：Kendall 不确定性加权；gradnorm_weights；pcgrad 冲突投影）
+  - 梯度裁剪 / 学习率调度器（StepLR / MultiStepLR / ExponentialLR / CosineAnnealingLR（含热重启）/ WarmupLR /
+    CyclicLR / OneCycleLR / PolynomialLR / Noam / WSD 等，可嵌套组合）
+  - 训练基础设施：set_seed / Callback 回调 / infer_shapes / predict_batch / 激活与死单元诊断 / Trainer
+  - 梯度检查点与混合精度模拟、QAT 训练循环、梯度累积
+
+  数据与评估
+  - 训练 / 验证 / 测试集拆分（可分层）+ K 折 / 分组 K 折 / 时间序列切分 / Purged K-Fold + Early Stopping + DataLoader
+  - StandardScaler / MinMaxScaler 特征缩放、编码器（OneHot / Label / Ordinal / Target / Frequency / WOE）、
+    缺失值填补、降维 / 不平衡采样 / 特征选择
+  - ascii_plot 训练曲线、grad_check / grad_check_all 梯度自检、数值稳定性检测、与 PyTorch 的数值对齐对比
+  - 评估指标：分类（precision / recall / F1 / F-beta、混淆矩阵、ROC-AUC / PR-AUC、MCC、Kappa、top-k）、
+    回归（MAE / RMSE / MAPE / R²）、聚类（Silhouette / CH / DB / ARI / NMI / AMI）、
+    排序（NDCG / MAP / MRR / P@k / R@k）、校准（ECE / MCE）、检测（IoU / mAP）、分割（mIoU / Dice / FW-IoU）、
+    图像质量（PSNR / SSIM / FID / IS）、文本生成（BLEU / ROUGE / METEOR / chrF / CIDEr）、
+    语音识别（WER / CER）、一致性与公平性（Fleiss Kappa / Krippendorff Alpha）
+  - 文本处理：TextProcessor（字符级）/ BytePairTokenizer（字节级 BPE，任意 UTF-8 无损往返）/ 多种分词器、文本增强
+
+  模型与结构
+  - 视觉：PatchEmbedding / AttentionPooling / GeMPooling / ViT / MLP-Mixer / UNet / FPN / SegNet / DETR / YOLOLite；
+    残差变体：ReZero / SkipInit / Pre-LN / Post-LN / Highway
+  - 序列与语言结构：RWKV / RetNet / xLSTM / Hyena / S4D / FNet / DeBERTa / 线性注意力（GLA / DeltaNet）、
+    LLaMA / ResNet 组合模型、LoRA / Prefix Tuning 微调
+  - 时序模型：N-BEATS / TimesNet / TCN / PatchTST 等；推荐模型：SASRec / BERT4Rec / DeepFM / DIN / AutoInt / NCF
+  - 生成模型：VAE / VQ-VAE / GAN / DDPM，Score-based（NCSN / SDE）、EDM / DPM-Solver / Consistency Model 采样器
+  - 多模态与领域应用：CLIP / BLIP 式投影、WhisperLite / Wav2Vec2-lite、VideoMAE-lite、TrOCR / CRNN、PointNet 点云、
+    NeRF-lite / Gaussian Splatting-lite、分子 GNN / EGNN、超分 / 去噪 / 风格迁移、向量检索
+
+  学习范式
+  - 自监督（SimCLR / MoCo / BYOL / BarlowTwins / VICReg / SwAV / DINO / iBOT / MAE / SimMIM / BeiT）、
+    半监督（FixMatch / MixMatch / MeanTeacher）、对抗训练（FGSM / PGD / TRADES）、元学习（MAML / Reptile / ProtoNet）
+  - 强化学习与对齐：DQN 族、REINFORCE / A2C(GAE) / PPO / GRPO、离线 RL（IQL / CQL）、DPO / RLHF / PRM、
+    ReMax、语法约束采样（grammar_sample）
+  - 联邦学习（FedAvg / FedProx / FedBN）、差分隐私（DP-SGD + 隐私记账）与成员推断
+  - 可解释性：GradCAM 系列 / SHAP / LIME / 注意力 Rollout / 输入归因
+
+  部署与工程
+  - 推理与部署：KV 量化与分页生成、投机解码（Medusa / EAGLE）、PTQ / QAT / SmoothQuant 量化、结构化剪枝、集成学习
   - 模型保存 / 加载（JSON 格式，可选带优化器状态与损失配置做逐位续训；CausalLM / Seq2SeqLM 另有 save / load）
   - 微型 autograd 引擎（Tensor / 计算图 / ag_grad_check）+ 统一 Module 基类（state_dict / autograd 层与优化器）
   - 数据并行模拟（all_reduce / 梯度分片 / DistributedSampler）与轻量 Tensor 扩展（stride / dtype / 广播 / 条件 / 裁剪）
-  - 时序模型：N-BEATS（残差基函数）与 TimesNet（周期二维卷积）
-  - 对齐与解码：ReMax（贪心基线策略梯度）、语法约束采样（grammar_sample）
-  - 多模态：BLIP 式对比投影与 LLaVA 式视觉 token 拼接
+  - 实验追踪、配置与日志、回归基线快照、模型注册表
 ================================================================================
 """
 
@@ -208,6 +239,7 @@ import sys
 
 import math
 import operator
+import copy
 import heapq
 import html
 import random
@@ -513,6 +545,14 @@ class Layer:
 
         return grad_w, grad_b, next_delta
 
+    def train(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
+    def eval(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
 
 class Linear(Layer):
     """无激活的全连接层：y = Wx + b
@@ -664,7 +704,8 @@ def init_sparse(target, sparsity: float = 0.9, std: Optional[float] = None):
 
 def init_trunc_normal(target, std: float = 0.02, cutoff: float = 2.0,
                       max_tries: int = 100):
-    """截断正态初始化：|w| <= cutoff*std，且方差近似 std²
+    """截断正态初始化：|w| <= cutoff*std；``std`` 是截断前的标准差，
+    截断到 ±2σ 后实际标准差约 0.88·std（与 PyTorch 的 trunc_normal_ 一致）
 
     用拒绝采样（ViT 的 trunc_normal_ 同思路）。`max_tries` 次都没采到就取边界值，
     保证一定终止（截断到 ±2σ 时单次接受率约 95%，连拒 100 次概率可忽略）。
@@ -4213,8 +4254,15 @@ class DINOv2Trainer:
             raise ValueError("DINOv2: center_momentum 必须在 [0,1]")
         args = (in_channels, image_size, patch_size, d_model, num_heads,
                 d_ff, num_layers, proj_dim)
-        self.student = ViT(*args)
-        self.teacher = ViT(*args)
+        _rng_state = random.getstate() if seed is not None else None
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.student = ViT(*args)
+            self.teacher = ViT(*args)
+        finally:
+            if _rng_state is not None:
+                random.setstate(_rng_state)
         self.teacher.eval()
         _d19_ema_params(self.student, self.teacher, 0.0)
         self.center = [0.0] * proj_dim
@@ -4242,6 +4290,7 @@ class DINOv2Trainer:
             s_logits = [self.student.forward(views[vi][i]) for vi in range(num_views)]
             t_logits = [self.teacher.forward(views[vi][i]) for vi in range(num_views)]
             for si in range(num_views):
+                d_sum = [0.0] * self.proj_dim
                 for ti in range(num_views):
                     if si == ti:
                         continue
@@ -4249,7 +4298,13 @@ class DINOv2Trainer:
                         [s_logits[si]], [t_logits[ti]], self.center, temp_s, temp_t)
                     total += pair_loss
                     pairs += 1
-                    self.student.backward(dlogits[0])
+                    for j in range(self.proj_dim):
+                        d_sum[j] += dlogits[0][j]
+                # ViT 只缓存最近一次前向：反传某个视图前必须重新前向该视图，
+                # 否则所有视图的梯度都按「最后一个视图」的激活去算（梯度错，甚至符号反）。
+                # 反传对 dlogits 线性，同一学生视图对应的多个教师目标先求和再反传一次。
+                self.student.forward(views[si][i])
+                self.student.backward(d_sum)
             for vi in range(num_views):
                 for j in range(self.proj_dim):
                     teacher_sums[j] += t_logits[vi][j]
@@ -4380,6 +4435,8 @@ def ibot_loss(student_logits, teacher_logits, masked_indices, temp_s=0.1,
         if center is not None:
             for k in range(n_classes):
                 t_row[k] -= center[k]
+        # 教师分布要在温度 temp_t 下锐化（原先 temp_t 只做了校验、从未使用）
+        t_row = [v / temp_t for v in t_row]
         t_max = max(t_row)
         t_exp = [math.exp(v - t_max) for v in t_row]
         t_sum = sum(t_exp)
@@ -4513,8 +4570,15 @@ class iBOTTrainer:
         self.patch_size = patch_size
         args = (in_channels, self.image_size, patch_size, d_model, num_heads,
                 d_ff, num_layers, proj_dim)
-        self.student = ViT(*args)
-        self.teacher = ViT(*args)
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.student = ViT(*args)
+            self.teacher = ViT(*args)
+        finally:
+            if seed is not None:
+                random.setstate(_saved_state)
         self.teacher.eval()
         _ibot_ema_params(self.student, self.teacher, 0.0)
         self.mask_ratio = float(mask_ratio)
@@ -4559,8 +4623,11 @@ class iBOTTrainer:
         total = 0.0
         n_masked = 0
         teacher_probs_all = []
+        if seed is None:
+            # 没给 seed 时从实例自己的 RNG 取，fit(seed=...) 才真正可复现
+            seed = self._rng.randrange(1 << 30)
         for i, image in enumerate(images):
-            mask_seed = None if seed is None else seed + 1000 * i
+            mask_seed = seed + 1000 * i
             indices, _ = block_mask_indices(gh, gw, ratio, self.block_size,
                                             seed=mask_seed)
             s_logits, s_cache = _ibot_forward(self.student, image, indices)
@@ -4616,6 +4683,7 @@ class JambaModel:
     ``d_model`` 一致，可以直接串联。
 
     这是教学简化版：不做 MoE 专家层、不做滑动窗口注意力、不做分组查询/并行扫描。
+    注意力层使用因果掩码（语言模型：位置 t 只能看到 ≤t 的 token，否则训练时会泄漏未来 token）。
     """
 
     def __init__(self, vocab_size, d_model=32, num_heads=4, d_state=4,
@@ -4645,14 +4713,15 @@ class JambaModel:
         self.max_len = max_len
         self.embedding = Embedding(vocab_size, d_model)
         self.blocks = []
-        for kind in self.layer_types:
+        for _li, kind in enumerate(self.layer_types):
             if kind == "mamba":
                 self.blocks.append(
-                    Mamba2Block(d_model, num_heads, d_state, seed=seed))
+                    Mamba2Block(d_model, num_heads, d_state,
+                                seed=None if seed is None else seed + _li))
             else:
                 self.blocks.append(
                     TransformerEncoderLayer(d_model, num_heads, self.d_ff,
-                                            dropout=0.0, causal=False))
+                                            dropout=0.0, causal=True))
         self.head = Layer(d_model, vocab_size, "linear")
         self._attn_param = (4 * d_model * d_model + 9 * d_model
                             + 2 * d_model * self.d_ff + self.d_ff)
@@ -5044,7 +5113,8 @@ class VersionedStore:
             if version not in self._objects:
                 raise KeyError(
                     f"VersionedStore: 内存库不包含版本 {version[:12]}…")
-            data = self._objects[version]
+            # 返回副本：调用方改动返回值不应污染库里保存的版本（内容寻址的哈希会因此对不上）
+            data = json.loads(json.dumps(self._objects[version]))
         return data
 
     def verify(self, name, version=None):
@@ -5294,7 +5364,8 @@ def greedy_soup(candidates, evaluate, maximize=True, max_models=None):
 
 def ties_merge(weights, base=None, trim_fraction: float = 0.2,
                density: float = 1.0):
-    """TIES 合并：裁剪小任务向量、符号选举、同号取均值，可选稀疏化。"""
+    """TIES 合并：每个任务向量各自裁掉幅值最小的 ``trim_fraction``，按保留值之和
+    做符号选举，同号取均值；``density<1`` 时再对结果做全局稀疏化。"""
     if (not isinstance(trim_fraction, (int, float)) or isinstance(trim_fraction, bool)
             or not math.isfinite(float(trim_fraction)) or not (0.0 <= float(trim_fraction) < 1.0)):
         raise ValueError(f"merge: trim_fraction 必须在 [0,1)，收到 {trim_fraction!r}")
@@ -5311,20 +5382,28 @@ def ties_merge(weights, base=None, trim_fraction: float = 0.2,
         if base_shape != shape:
             raise ValueError("merge: base 必须与 weights 形状一致")
     tv = [[flats[j][i] - base_flat[i] for i in range(size)] for j in range(n)]
-    abs_vals = sorted(abs(tv[j][i]) for j in range(n) for i in range(size))
-    k = int(float(trim_fraction) * len(abs_vals))
-    threshold = abs_vals[k - 1] if k > 0 else 0.0
+    # 论文（Yadav et al. 2023）：每个任务向量各自保留幅值最大的 (1-trim) 部分，
+    # 符号按「保留下来的数值之和」选举（幅值大的一方说了算），
+    # 再只对与选出符号一致的项取均值。
+    k = int(float(trim_fraction) * size)
+    kept_tv = []
+    for j in range(n):
+        if k > 0:
+            threshold = sorted(abs(v) for v in tv[j])[k - 1]
+        else:
+            threshold = -1.0
+        kept_tv.append([v if abs(v) > threshold else 0.0 for v in tv[j]])
     merged = []
     for i in range(size):
-        kept = [tv[j][i] for j in range(n) if abs(tv[j][i]) > threshold]
+        kept = [kept_tv[j][i] for j in range(n) if kept_tv[j][i] != 0.0]
         if not kept:
             merged.append(0.0)
             continue
-        sign_sum = sum(1 if v > 0.0 else -1 for v in kept)
-        if sign_sum == 0:
+        mass = sum(kept)
+        if mass == 0.0:
             merged.append(0.0)
             continue
-        sign = 1.0 if sign_sum > 0 else -1.0
+        sign = 1.0 if mass > 0.0 else -1.0
         same = [v for v in kept if (v > 0.0) == (sign > 0.0)]
         merged.append(sum(same) / len(same))
     if float(density) < 1.0:
@@ -5517,17 +5596,18 @@ def contamination_report(benchmark, training, threshold=0.8, ngram=5,
     for i, text in enumerate(bench):
         tokens = _ct_tokens(text)
         sig = minhash_signature(tokens, num_hashes, seed)
-        best = None
+        # 逐条训练文本同时算 Jaccard 与 n-gram 包含度，取综合得分最高的一条：
+        # 只按 Jaccard 选「最像」的训练文本会漏掉「整题被嵌在长文档里」的污染
+        # （此时 Jaccard 很低，但 n-gram 覆盖率接近 1）
+        jac, overlap, idx, score = 0.0, 0.0, -1, -1.0
         for j, other in enumerate(train_sigs):
-            jac = minhash_jaccard(sig, other)
-            if best is not None and jac <= best[1]:
-                continue
-            best = (j, jac)
-        jac = best[1] if best is not None else 0.0
-        idx = best[0] if best is not None else -1
-        overlap = _ct_containment(text, train[idx], ngram) \
-            if idx >= 0 else 0.0
-        score = max(jac, overlap)
+            jj = minhash_jaccard(sig, other)
+            oo = _ct_containment(text, train[j], ngram)
+            sc = max(jj, oo)
+            if sc > score:
+                jac, overlap, idx, score = jj, oo, j, sc
+        if idx < 0:
+            score = 0.0
         matched = score >= float(threshold)
         if matched:
             hits += 1
@@ -5827,7 +5907,12 @@ def wanda_prune(weights, activations, sparsity: float = 0.5):
 def _ret_tokenize(text):
     if not isinstance(text, str):
         raise ValueError(f"retrieval: 文本必须是字符串，收到 {text!r}")
-    return re.findall(r"[a-z0-9]+", text.lower())
+    # 拉丁字母/数字按连续串成词（与原行为一致，另支持带重音字母）；
+    # 中日韩文字没有空格分词，按单字切（unigram），否则中文文档会被切成零个词。
+    return re.findall(
+        r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]"
+        r"|(?:(?![\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af])[^\W_])+",
+        text.lower())
 
 
 def _ret_check_vec(vec, name: str = "vector"):
@@ -5855,7 +5940,7 @@ def _ret_cosine(a, b):
 
 
 class BM25Index:
-    """Okapi BM25 稀疏检索（标准库实现，按空白/标点切词后小写）。"""
+    """Okapi BM25 稀疏检索（标准库实现，按空白/标点切词后小写；中日韩文字按单字切分）。"""
 
     def __init__(self, docs, k1: float = 1.5, b: float = 0.75):
         if not isinstance(docs, (list, tuple)) or not docs:
@@ -6299,6 +6384,7 @@ class ProbeTrainer:
                                  or not isinstance(seed, int)):
             raise ValueError("ProbeTrainer: seed 必须是整数或 None")
         self.num_classes = num_classes
+        self._infer_classes = num_classes is None   # None = 每次 fit 都按标签重新推断
         self.lr = float(lr)
         self.epochs = epochs
         self.l2 = float(l2)
@@ -6310,6 +6396,8 @@ class ProbeTrainer:
 
     def fit(self, features, labels):
         """训练探针；返回每轮平均交叉熵损失。"""
+        if getattr(self, "_infer_classes", False):
+            self.num_classes = None
         result = train_linear_probe(
             features, labels, num_classes=self.num_classes, lr=self.lr,
             epochs=self.epochs, l2=self.l2, seed=self.seed)
@@ -7767,6 +7855,11 @@ def streaming_attention_mask(seq_len: int, sink_size: int = 4,
 
 def streaming_attention_bias(seq_len: int, sink_size: int = 4,
                              window_size: int = 8, neg_inf: float = -1e30):
+    """`streaming_attention_mask` 的加性偏置版本：可见位置为 0.0，不可见位置为 `neg_inf`。
+
+    返回 `seq_len × seq_len` 的二维列表，可直接加到注意力分数上再做 softmax。
+    `neg_inf` 必须是负的有限数字（默认 -1e30，避免真正的 -inf 带来 NaN）。
+    """
     if (not isinstance(neg_inf, (int, float)) or isinstance(neg_inf, bool)
             or not math.isfinite(float(neg_inf)) or float(neg_inf) >= 0.0):
         raise ValueError(f"deploy: neg_inf 必须是负有限数字，收到 {neg_inf!r}")
@@ -8897,20 +8990,26 @@ class ScaledCosineAttention:
                 kn = math.sqrt(sum(a * a for a in ks)) + self.eps
                 qh = [qs[i] / qn for i in range(dk)]
                 kh = [ks[i] / kn for i in range(dk)]
+                qraw = qn - self.eps   # 真实范数 ‖q‖：q/(‖q‖+eps) 的雅可比里是 1/‖q‖
+                kraw = kn - self.eps
                 for i in range(dk):
                     d_q[t][off + i] = d_qhat[t][off + i] / qn \
-                        - qh[i] * sum(d_qhat[t][off + k2] * qh[k2] for k2 in range(dk)) / qn
+                        - qh[i] * sum(d_qhat[t][off + k2] * qh[k2] for k2 in range(dk)) / qraw
                     d_k[t][off + i] = d_khat[t][off + i] / kn \
-                        - kh[i] * sum(d_khat[t][off + k2] * kh[k2] for k2 in range(dk)) / kn
+                        - kh[i] * sum(d_khat[t][off + k2] * kh[k2] for k2 in range(dk)) / kraw
+        dx_total = [[0.0] * d for _ in range(T)]
         for name, layer, cache, grad_out in (
                 ("q", self.q, qc, d_q), ("k", self.k, kc, d_k),
                 ("v", self.v, vc, d_v)):
             gw, gb, _dx = _dense_rows_backward(layer, cache, grad_out)
+            for t in range(T):
+                for i in range(d):
+                    dx_total[t][i] += _dx[t][i]
             for r in range(d):
                 for c in range(d):
                     self.grads[name][0][r][c] += gw[r][c]
                 self.grads[name][1][r] += gb[r]
-        return d_ctx
+        return dx_total   # 对输入 x_seq 的梯度（q/k/v 三路之和），而非 d_ctx
 
     def sgd_step(self, lr=0.01):
         if isinstance(lr, bool) or not isinstance(lr, (int, float)):
@@ -8927,6 +9026,14 @@ class ScaledCosineAttention:
 
     def param_count(self):
         return 4 * (self.d_model * self.d_model + self.d_model) + 1
+
+    def train(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
+    def eval(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
 
 
 # ---- Swin V2 block：residual post-norm + 缩放余弦注意力 ----
@@ -9647,8 +9754,11 @@ def mobilenet_v3_forward(x, num_classes=10, width_mult=1.0, seed=0):
     _arch_check_image(x, len(x))
     if not isinstance(num_classes, int) or num_classes < 1:
         raise ValueError("mobilenet_v3_forward: num_classes 必须是正整数")
+    if not isinstance(width_mult, (int, float)) or isinstance(width_mult, bool) or width_mult <= 0:
+        raise ValueError("mobilenet_v3_forward: width_mult 必须是正数")
     h = x  # 复用与 V2 类似配置，但带 SE + hardswish
-    for i, out_ch in enumerate([16, 24, 40, 80]):
+    channels = [max(1, int(round(c * width_mult))) for c in (16, 24, 40, 80)]
+    for i, out_ch in enumerate(channels):
         h = inverted_residual_block(h, out_ch, stride=2 if i == 0 else 1,
                                     expand_ratio=6, use_se=True,
                                     activation="hardswish", seed=seed + i)
@@ -9834,6 +9944,16 @@ def gptq_quantize_matrix(weight, hessian=None, bits=4, percdamp=0.01):
                 if denom > 0.0:
                     for k in range(j + 1, cols):
                         w[r][k] -= err * Hinv[j][k] / denom
+        # OBS/GPTQ：量化完第 j 列后，把该列从 Hessian 逆里消去（高斯消元一步），
+        # 后续列的补偿才用「剩余列的 Hessian 逆」；等价于论文里的 Cholesky 形式。
+        pj = Hinv[j][j]
+        if pj > 0.0:
+            row_j = Hinv[j][:]
+            for a in range(j + 1, cols):
+                fa = Hinv[a][j] / pj
+                if fa != 0.0:
+                    for b in range(j + 1, cols):
+                        Hinv[a][b] -= fa * row_j[b]
     return Wq, scales
 
 
@@ -10694,6 +10814,8 @@ def pbt(objective, space, population=8, generations=5, top_ratio=0.25,
         if best is None or values[order[0]] < best["value"]:
             best = {"params": dict(members[order[0]]), "value": values[order[0]]}
         history.append(values[order[0]])
+        if gen == generations - 1:
+            break  # 最后一代只评估、不再扰动，否则新一代的评估结果会被丢掉
         n_top = max(1, int(math.ceil(top_ratio * population)))
         tops = order[:n_top]
         for rank, idx in enumerate(order[n_top:]):
@@ -11207,7 +11329,12 @@ def _gbdt_best_split(rows, ys, indices):
 
 
 class RegressionTree:
-    """CART 回归树（平方误差），用于 GBDT 的基学习器。"""
+    """CART 回归树（平方误差），用于 GBDT 的基学习器。
+
+    ``max_depth``：最大深度（根为 0 层）；``min_samples``：节点至少有这么多样本
+    才允许继续分裂（与 sklearn 的 ``min_samples_split`` 同义，默认 2 即两个样本的
+    节点也可以分成 1 + 1）。
+    """
 
     def __init__(self, max_depth=2, min_samples=2):
         if not isinstance(max_depth, int) or isinstance(max_depth, bool) or max_depth < 0:
@@ -11227,7 +11354,7 @@ class RegressionTree:
         return {"leaf": True, "value": sum(ys[i] for i in indices) / len(indices)}
 
     def _build(self, rows, ys, indices, depth):
-        if depth >= self.max_depth or len(indices) <= self.min_samples:
+        if depth >= self.max_depth or len(indices) < self.min_samples:
             return self._leaf(ys, indices)
         split = _gbdt_best_split(rows, ys, indices)
         if split is None or split[0] <= 1e-18:
@@ -11407,7 +11534,8 @@ class DecisionTransformer:
         cache = self._cache
         gw_s, gb_s, _ = _dense_rows_backward(self.W_s, cache["s"], d_h)
         self.grad_W_s = self._acc(self.grad_W_s, (gw_s, gb_s))
-        d_a = [[0.0] * self.d_model] + d_h[:-1]
+        # a_in 已在前向里整体右移（第 t 行是 a_{t-1}），与 token t 对齐，梯度不需要再移位
+        d_a = d_h
         gw_a, gb_a, _ = _dense_rows_backward(self.W_a, cache["a"], d_a)
         self.grad_W_a = self._acc(self.grad_W_a, (gw_a, gb_a))
         gw_r, gb_r, _ = _dense_rows_backward(self.W_r, cache["r"], d_h)
@@ -12385,9 +12513,10 @@ def _umap_sigmas(knn, perplexity=None):
         if target <= 0.0:
             sigmas.append(1.0)
             continue
-        lo, hi = 0.0, 100.0
+        # 上界随数据尺度放大：固定 100 在距离很大时会把 sigma 截断
+        lo, hi = 0.0, max(100.0, 100.0 * (dists[-1] - rho))
         sigma = 1.0
-        for _ in range(64):
+        for _ in range(100):
             sigma = (lo + hi) / 2.0
             total = 0.0
             for d in dists:
@@ -12412,12 +12541,12 @@ def umap_fuzzy_graph(points, n_neighbors=5):
             rho = knn[i][0][1]
             w = math.exp(-(d - rho) / max(sigmas[i], 1e-12))
             graph[i][j] = w
+    # 模糊并集 w_ij + w_ji - w_ij·w_ji；只有单向边时 w_ji 视为 0，结果就是 w_ij。
+    # 必须把单向边也补成对称的，否则 i>j 的单向边会在下面「只取 i<j」时丢失。
+    raw = [dict(row) for row in graph]
     for i in range(n):
-        for j in list(graph[i].keys()):
-            w_ij = graph[i][j]
-            w_ji = graph[j].get(i)
-            if w_ji is None:
-                continue
+        for j, w_ij in raw[i].items():
+            w_ji = raw[j].get(i, 0.0)
             sym = w_ij + w_ji - w_ij * w_ji
             graph[i][j] = sym
             graph[j][i] = sym
@@ -13957,10 +14086,10 @@ class HyenaBlock:
         if self.grad_o is None:
             raise RuntimeError("HyenaBlock.adam_step: 必须先 backward")
         lr = _hyena_check_positive(lr, "lr")
-        _dense_apply_adam(self.W_o, self.grad_o, lr)
-        _dense_apply_adam(self.W_u, self.grad_u, lr)
-        _dense_apply_adam(self.W_v, self.grad_v, lr)
-        _norm_apply_adam(self.ln1, self.grad_ln, lr)
+        _dense_apply_adam(self.W_o, self.grad_o, lr, beta1, beta2, eps)
+        _dense_apply_adam(self.W_u, self.grad_u, lr, beta1, beta2, eps)
+        _dense_apply_adam(self.W_v, self.grad_v, lr, beta1, beta2, eps)
+        _norm_apply_adam(self.ln1, self.grad_ln, lr, beta1, beta2, eps)
         # 卷积核用 SGD 更新（Adam 版本只覆盖投影/LN，避免重复实现矩状态）
         for c in range(self.d_model):
             for k in range(self.short_kernel):
@@ -14914,7 +15043,14 @@ class PRMTrainer:
         self.lr = float(lr)
         sizes = [feature_dim] + hid + [1]
         acts = ["relu"] * len(hid) + ["linear"]
-        self.model = MLP(sizes, activations=acts)
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.model = MLP(sizes, activations=acts)
+        finally:
+            if seed is not None:
+                random.setstate(_saved_state)
         self.loss_history = []
 
     # ---------- 前向 ----------
@@ -16215,7 +16351,7 @@ class SambaBlock:
         if seed is not None:
             _random.seed(seed)
         try:
-            self.mamba = Mamba2Block(d_model, num_heads, d_state, seed=seed)
+            self.mamba = Mamba2Block(d_model, num_heads, d_state)   # 外层已按 seed 播种
             self.attn = MultiHeadAttention(d_model, num_heads, dropout=0.0,
                                            causal=True)
             self.ln_mamba = LayerNorm(d_model, self.eps)
@@ -16352,7 +16488,7 @@ class ZambaBlock:
         try:
             self.attn = MultiHeadAttention(d_model, num_heads, dropout=0.0,
                                            causal=True)
-            self.mamba = Mamba2Block(d_model, num_heads, d_state, seed=seed)
+            self.mamba = Mamba2Block(d_model, num_heads, d_state)   # 外层已按 seed 播种
             self.ln_attn = LayerNorm(d_model, self.eps)
             self.ln_mamba = LayerNorm(d_model, self.eps)
             self.ln_ff = LayerNorm(d_model, self.eps)
@@ -17082,7 +17218,14 @@ class VimBlock:
         self.mamba_f = MambaBlock(d_model, d_state, d_conv, expand, seed=seed)
         seed_b = None if seed is None else (seed + 1 if seed < 2 ** 31 - 1 else 0)
         self.mamba_b = MambaBlock(d_model, d_state, d_conv, expand, seed=seed_b)
-        self.W = Layer(2 * d_model, d_model, "linear")
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed + 2 if seed < 2 ** 31 - 3 else 0)
+        try:
+            self.W = Layer(2 * d_model, d_model, "linear")
+        finally:
+            if seed is not None:
+                random.setstate(_saved_state)
         self.grad_W = None
         self.grad_b = None
         self._cache = None
@@ -17184,7 +17327,15 @@ class VimClassifier:
         self.grid = image_size // patch_size
         self.num_patches = self.grid * self.grid
         patch_dim = patch_channels * patch_size * patch_size
-        self.patch_proj = Layer(patch_dim, d_model, "linear")
+        _vim_saved = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.patch_proj = Layer(patch_dim, d_model, "linear")
+            self.head = Layer(d_model, num_classes, "linear")
+        finally:
+            if seed is not None:
+                random.setstate(_vim_saved)
         rng = None
         import random as _random
         if seed is not None:
@@ -17199,7 +17350,6 @@ class VimClassifier:
                                 seed=None if seed is None else seed + 3 + i)
                        for i in range(num_layers)]
         self.ln_out = LayerNorm(d_model, eps=eps)
-        self.head = Layer(d_model, num_classes, "linear")
         self.grad_cls = [0.0] * d_model
         self.grad_pos = [[0.0] * d_model for _ in range(self.num_patches + 1)]
         self.grad_patch = None
@@ -17450,6 +17600,7 @@ class DifferentialAttention:
         self.b_v = [0.0] * d
         self.b_o = [0.0] * d
         self.lam = [float(lambda_init) for _ in range(self.num_heads)]
+        self._zero_grads()   # 否则未先调用 zero_grad() 就 backward 会 AttributeError
 
     # ---- 工具 ----
 
@@ -18147,7 +18298,7 @@ def canary_route(weights, rng=None):
     acc = 0.0
     for i, w in enumerate(ws):
         acc += w
-        if r <= acc / total:
+        if r < acc / total:
             return i
     return len(ws) - 1
 
@@ -18544,7 +18695,10 @@ def dataset_stats(docs):
 
 
 def dataset_dedup_report(docs, ngram=5, threshold=0.8):
-    """近重复检测：字符 n-gram 包含度 >= 阈值即视为重复，保留最早出现的文档。"""
+    """近重复检测：字符 n-gram 包含度 >= 阈值即视为重复，保留最早出现的文档。
+
+    长度不足 ``ngram`` 的非空文档以整串作为唯一 gram（相同的短文档会被判为重复）。
+    """
     items = _dat_check_docs(docs, "dataset_dedup_report(docs)")
     if not items:
         raise ValueError("dataset_dedup_report: docs 不能为空")
@@ -18555,7 +18709,8 @@ def dataset_dedup_report(docs, ngram=5, threshold=0.8):
     thr = float(threshold)
     if not (0.0 < thr <= 1.0):
         raise ValueError("dataset_dedup_report: threshold 必须在 (0,1]")
-    grams = [_dat_ngrams(d, ngram) for d in items]
+    # 比 n 还短的非空文档没有任何 n-gram：把整串当作唯一的 gram，完全相同的短文档才能被判重
+    grams = [_dat_ngrams(d, ngram) or ({d} if d else set()) for d in items]
     kept = []
     pairs = []
     for i in range(len(items)):
@@ -18668,7 +18823,7 @@ class AuditTrail:
                 raise ValueError("AuditTrail: entries 必须是列表")
             for entry in entries:
                 self._validate_entry(entry)
-                self.entries.append(dict(entry))
+                self.entries.append(__import__("copy").deepcopy(dict(entry)))
 
     @staticmethod
     def _entry_hash(seq, event, prev_hash):
@@ -18699,6 +18854,8 @@ class AuditTrail:
             json.dumps(event, sort_keys=True, ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"AuditTrail.append: event 必须可 JSON 序列化（{exc}）")
+        import copy
+        event = copy.deepcopy(event)  # 与调用方的对象脱钩，防止之后被外部改动
         seq = len(self.entries)
         prev_hash = self.entries[-1]["hash"] if self.entries else ""
         entry = {
@@ -18708,7 +18865,7 @@ class AuditTrail:
             "hash": self._entry_hash(seq, event, prev_hash),
         }
         self.entries.append(entry)
-        return dict(entry)
+        return copy.deepcopy(entry)
 
     def verify(self):
         """重新计算整条链；返回 True 表示未被篡改。"""
@@ -20320,17 +20477,16 @@ class EAGLEDraftHead:
         self.vocab_size = vocab_size
         self.d_hidden = d_hidden
         self.feature_weight = feature_weight
-        if seed is None:
-            self.hidden = Layer(d_model, d_hidden, "relu")
-        else:
-            saved = random.getstate()
+        saved = random.getstate()
+        if seed is not None:
             random.seed(seed)
-            try:
-                self.hidden = Layer(d_model, d_hidden, "relu")
-            finally:
+        try:
+            self.hidden = Layer(d_model, d_hidden, "relu")
+            self.feat = Layer(d_hidden, d_model, "linear")
+            self.logit = Layer(d_hidden, vocab_size, "linear")
+        finally:
+            if seed is not None:
                 random.setstate(saved)
-        self.feat = Layer(d_hidden, d_model, "linear")
-        self.logit = Layer(d_hidden, vocab_size, "linear")
         self._cache = None
         self.zero_grad()
 
@@ -23057,6 +23213,17 @@ def _vmae_check_video(video, in_channels, num_frames, image_size):
 
 
 class VideoMAE:
+    """VideoMAE（视频掩码自编码器，教学规模）：遮住一部分时空 patch，重建被遮部分的像素。
+
+    视频是 `num_frames` 帧的列表，每帧是 `(in_channels, image_size, image_size)`；
+    先切成 patch token，按 `mask_ratio` 随机遮罩，编码器处理后由线性解码头重建像素，
+    损失是**被遮 token** 上的像素 MSE（未被遮的不计入）。
+
+    - `forward(video, mask_seed=None)`：返回字典（`recon` 重建、`mask` 被遮下标、`targets` 目标像素等）
+    - `loss_and_backward(video, mask_seed=None)`：返回损失并累积梯度
+    - `fit(videos, epochs, lr, seed)`：返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, num_frames=4, in_channels=1, image_size=8, patch_size=4,
                  d_model=16, num_heads=2, d_ff=32, num_layers=1,
                  mask_ratio=0.5, seed=None):
@@ -23280,6 +23447,18 @@ def _wv2_check_seq(feats, in_dim):
 
 
 class Wav2Vec2Lite:
+    """wav2vec 2.0 的精简版（自监督语音表示）：遮住部分帧，预测被遮帧对应的离散码。
+
+    输入是 `n × in_dim` 的帧特征序列（`n ≤ 64`）。被遮的帧换成可学习的 mask 向量，
+    经特征投影、位置编码和 Transformer 编码器后，对 `codebook_size` 个码打分；
+    目标码由**未遮罩**的特征量化得到（不回传梯度），损失是被遮帧上带 `temperature`
+    的交叉熵，只在被遮位置计算。
+
+    - `forward(feats, mask_seed=None)`：返回字典（`mask`、`codes`、`encoded`、`code_scores`）
+    - `loss_and_backward(feats, mask_seed=None)`：返回损失并累积梯度
+    - `fit(sequences, epochs, lr, seed)`：返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, in_dim=4, d_model=8, num_heads=1, d_ff=16, num_layers=1,
                  codebook_size=4, temperature=0.1, mask_ratio=0.5, seed=None):
         self.in_dim = _wv2_check_pos_int(in_dim, "in_dim")
@@ -23528,6 +23707,17 @@ def _gs_sigmoid(v):
 
 
 class GaussianSplatLite:
+    """3D Gaussian Splatting 的二维精简版：用若干带颜色的高斯点渲染一张小图并拟合目标图像。
+
+    每个点有位置 `(x, y, z)`（z 为深度，决定合成顺序，z 小的先合成）、`log_scale`（尺度的对数）、
+    `opacity_logit`（不透明度的 logit）和 RGB 颜色。`proj`（2×3，默认取 x、y）把位置投影到
+    图像平面；渲染按深度从前往后做 alpha 合成，反向传播手写，梯度对位置、尺度、不透明度和颜色。
+
+    - `forward()`：渲染，返回 `image_size × image_size × 3` 的 RGB 嵌套列表
+    - `loss_and_backward(target)`：对目标图的颜色 MSE，返回损失并累积梯度（排序顺序不参与梯度）
+    - `fit(images, epochs, lr, seed, shuffle)`：返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, num_points=8, image_size=8, proj=None, seed=None):
         self.num_points = _gs_check_pos_int(num_points, "num_points")
         self.image_size = _gs_check_pos_int(image_size, "image_size")
@@ -23629,8 +23819,8 @@ class GaussianSplatLite:
 
     def loss_and_backward(self, target):
         """颜色 MSE，返回损失并累积各参数梯度。"""
-        if self._cache is None or self._cache["n"] != self.image_size:
-            self.forward()
+        # 总是按当前参数重新渲染：参数在 sgd_step / 外部改动后，旧缓存会让梯度和损失过期。
+        self.forward()
         n = self.image_size
         tgt = _gs_check_image(target, n)
         out = self._cache["out"]
@@ -23831,6 +24021,18 @@ def _pnd_softmax(logits):
 
 
 class PointNetDetector:
+    """基于 PointNet 的单目标 3D 检测头：对一个点云同时预测类别和一个 3D 框。
+
+    点云经 `PointNetEncoder` 得到全局特征，再分两个线性头：分类头输出 `num_classes` 个 logits，
+    框头输出 8 维（中心 3、对数尺寸 3、朝向的 sin/cos 2）。
+
+    - `forward(points)` / `predict(points)`：返回字典 `class_id`、`class_logits`、`center`、
+      `size`（已取 exp）、`yaw_sin`、`yaw_cos`
+    - `loss_and_backward(points, target, box_weight=1.0)`：`target = (class_id, center[3], size[3], yaw)`；
+      损失 = 分类交叉熵 + `box_weight` × (中心 L1 + 对数尺寸 L1 + 0.5 × 朝向 sin/cos 平方误差)
+    - `fit(clouds, targets, epochs, lr, box_weight, seed, shuffle)`：返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, num_classes=2, in_channels=3, hidden=(16, 32), seed=None):
         self.num_classes = _pnd_check_pos_int(num_classes, "num_classes")
         self.in_channels = _pnd_check_pos_int(in_channels, "in_channels")
@@ -24028,6 +24230,16 @@ def _mg_check_graph(nodes, adj):
 
 
 class MoleculeGNN:
+    """分子图性质回归：多层 GIN 提取节点表示，对节点取平均池化，再用线性头输出一个标量。
+
+    输入是节点特征 `nodes`（每个节点 `node_features` 维）和邻接表示 `adj`；
+    `num_layers` 层 `GINLayer`（第一层 `node_features → hidden[0] → hidden[-1]`，其后保持 `hidden[-1]`）。
+
+    - `forward(nodes, adj)` / `predict(nodes, adj)`：返回预测的标量
+    - `loss_and_backward(nodes, adj, target)`：平方误差，返回损失并累积梯度
+    - `fit(graphs, targets, epochs, lr, seed, shuffle)`：`graphs` 是 `(nodes, adj)` 的列表，返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, node_features, hidden=(16,), num_layers=2, seed=None):
         self.node_features = _mg_check_pos_int(node_features, "node_features")
         self.num_layers = _mg_check_pos_int(num_layers, "num_layers")
@@ -24170,6 +24382,18 @@ def _b4r_check_seq(seq, num_items, max_len):
 
 
 class BERT4Rec:
+    """BERT4Rec（双向 Transformer 序列推荐）：随机遮住序列中的物品，用上下文预测被遮的物品。
+
+    物品 id 取值 `[1, num_items]`（0 不使用）；`[MASK]` 的 id 是 `mask_id = num_items + 1`，
+    不与任何物品重合。编码器是**非因果**的（每个位置能看到左右两侧），输出层对
+    `[0, num_items]` 打分，损失是被遮位置上的交叉熵。
+
+    - `mask_tokens(seq, rng=None)`：按 `mask_prob` 至少遮 1 个，返回 `(被遮后的序列, 位置, 目标物品)`
+    - `forward(ids)`：返回每个位置的 logits（`ids` 里可以含 `mask_id`）
+    - `predict(seq, top_k=5)`：把序列最后一项换成 `[MASK]`，返回它的 `top_k` 个最可能的物品 id
+    - `loss_and_backward(ids, rng=None)`、`fit(sequences, epochs, lr, seed, shuffle)`：返回损失 / 每个 epoch 的平均损失列表
+    """
+
     def __init__(self, num_items, d_model=32, num_heads=2, d_ff=64, num_layers=2,
                  max_len=50, mask_prob=0.15, dropout=0.0, seed=None):
         self.num_items = _b4r_check_pos_int(num_items, "num_items")
@@ -24188,12 +24412,14 @@ class BERT4Rec:
             raise ValueError("BERT4Rec: seed 必须是 int 或 None")
         self.mask_prob = float(mask_prob)
         self.dropout = float(dropout)
-        self.mask_id = self.num_items
+        # 物品 id 取值 [1, num_items]，0 留作填充，[MASK] 必须用一个不与任何物品重合的 id：
+        # 原先 mask_id = num_items 恰好等于最后一个物品的 id，模型分不清"被遮"和"真实物品"。
+        self.mask_id = self.num_items + 1
         saved = random.getstate()
         if seed is not None:
             random.seed(seed)
         try:
-            self.embedding = Embedding(self.num_items + 1, self.d_model)
+            self.embedding = Embedding(self.num_items + 2, self.d_model)
             self.pos = PositionalEncoding(self.d_model, self.max_len)
             self.encoder = TransformerEncoder(self.d_model, self.num_heads, self.d_ff,
                                               num_layers=self.num_layers,
@@ -24219,7 +24445,8 @@ class BERT4Rec:
     # ---------- 前向 ----------
 
     def forward(self, ids):
-        seq = _b4r_check_seq(ids, self.num_items, self.max_len)
+        # 输入允许含 [MASK]（= num_items + 1）
+        seq = _b4r_check_seq(ids, self.num_items + 1, self.max_len)
         h = self.embedding.forward(seq)
         h = self.pos.forward(h)
         enc = self.encoder.forward(h)
@@ -24349,6 +24576,16 @@ def _ait_softmax(row):
 
 
 class AutoInt:
+    """AutoInt（点击率预估）：把每个标量特征映射成嵌入，用多层自注意力做特征交互，再输出一个 logit。
+
+    输入是长度 `num_features` 的特征向量；每个特征先经共享的线性层得到 `d_model` 维嵌入，
+    `num_layers` 层自注意力 + 前馈（`d_ff`）让特征之间相互作用，最后线性头输出点击 logit。
+
+    - `forward(feats)`：返回 logit；`predict(feats)`：返回 sigmoid 后的概率
+    - `loss_and_backward(feats, target)`：`target ∈ [0, 1]`，数值稳定的二元交叉熵，返回损失并累积梯度
+    - `fit(features, targets, epochs, lr, seed, shuffle)`：逐样本 SGD，返回每个 epoch 的平均损失列表
+    """
+
     def __init__(self, num_features, d_model=8, d_ff=16, num_layers=1, seed=None):
         self.num_features = _ait_check_pos_int(num_features, "num_features")
         self.d_model = _ait_check_pos_int(d_model, "d_model")
@@ -24578,9 +24815,15 @@ def benchmark_forward(fn, warmup=1, repeats=5):
 class Trainer:
     """把「Model/MLP + 训练循环」统一成一个薄封装，支持混合精度分支与回调。"""
 
-    def __init__(self, model, lr=0.01, callbacks=None):
+    def __init__(self, model, lr=None, callbacks=None):
         if model is None:
             raise ValueError("Trainer: model 不能是 None")
+        # lr=None 表示"没显式指定"：包装 MLP 时用默认 0.01；传入 Model 时沿用它自己的 lr。
+        # 显式给了 lr 就必须真正作用到优化器（原先只写 model.lr 这个展示字段，
+        # Trainer(model, lr=0.001) 训练时用的仍是 Model 自带的 lr，传参被静默忽略）
+        self._lr_explicit = lr is not None
+        if lr is None:
+            lr = 0.01
         _eng_check_pos_number(lr, "Trainer: lr")
         if callbacks is None:
             callbacks = []
@@ -24592,9 +24835,11 @@ class Trainer:
         if isinstance(model, Model):
             self.model = model
         elif hasattr(model, "layers"):
-            self.model = Model(model, loss_fn="mse")
+            self.model = Model(model, loss_fn="mse", lr=float(lr))
         else:
             raise ValueError("Trainer: model 必须是 Model 或 MLP")
+        if isinstance(model, Model) and not self._lr_explicit:
+            lr = getattr(self.model.optimizer, "lr", lr)
         self.lr = float(lr)
         self.callbacks = list(callbacks)
         self.history = []
@@ -24679,7 +24924,9 @@ class Trainer:
             raw = list(result["loss_history"])
             self.history = [(v.get("loss") if isinstance(v, dict) else v) for v in raw]
         else:
-            self.model.lr = self.lr
+            if self._lr_explicit:
+                self.model.lr = self.lr
+                self.model.optimizer.lr = self.lr
             self.model.fit(x, y, epochs=epochs, batch_size=batch_size,
                            callbacks=hooks, verbose=verbose, **fit_kwargs)
             hist = getattr(self.model, "history", None)
@@ -25059,6 +25306,7 @@ class S5Block:
                     self.grad_D[i][k] += g * xs[t][k]
         # 反向递推状态
         dh_next = [0.0] * ds
+        gA_loc = [0.0] * ds  # 本次调用的 A_log 梯度（链式因子只乘本次，不乘历史累积）
         d_us = [[0.0] * di for _ in range(T)]
         for t in range(T - 1, -1, -1):
             dh = [0.0] * ds
@@ -25074,7 +25322,7 @@ class S5Block:
                 # dh[j] 是 h_t[j] 的梯度
                 d_prev = dh[j] * dec[j]
                 if t > 0:
-                    self.grad_A_log[j] += dh[j] * states[t - 1][j]
+                    gA_loc[j] += dh[j] * states[t - 1][j]
                 bj = self.B[j]
                 for k in range(di):
                     self.grad_B[j][k] += dh[j] * xs[t][k]
@@ -25083,7 +25331,8 @@ class S5Block:
         # A_log 的链式：d decay/d A_log = -softplus(dt)*exp(A_log)*decay
         sp = _softplus(self.dt)
         for j in range(ds):
-            self.grad_A_log[j] *= (-sp * math.exp(self.A_log[j]) * dec[j])
+            self.grad_A_log[j] += gA_loc[j] * (
+                -sp * math.exp(self.A_log[j]) * dec[j])
         return d_us
 
     def sgd_step(self, lr=0.01, lr_a=None):
@@ -25635,7 +25884,7 @@ class GriffinBlock:
         g_ln, b_ln, d_ln_in = _norm_rows_backward(
             self.ln_attn, c["c_ln_attn"], d_attn_in)
         self.grad_ln_attn = (g_ln, b_ln)
-        d_rows = [[d_x1[t][j] + d_attn_in[t][j] for j in range(dm)]
+        d_rows = [[d_x1[t][j] + d_ln_in[t][j] for j in range(dm)]
                   for t in range(T)]
         return d_rows
 
@@ -27377,9 +27626,10 @@ def ag_conv2d(x, weight, bias=None, stride=1, padding=0):
     if channels != in_ch:
         raise ValueError(
             f"ag_conv2d: x 通道 {channels} 与权重输入通道 {in_ch} 不一致")
-    for name, val in (("stride", stride), ("padding", padding)):
-        if isinstance(val, bool) or not isinstance(val, int) or val < 1:
-            raise ValueError(f"ag_conv2d: {name} 必须是正整数，收到 {val!r}")
+    for name, val, low in (("stride", stride, 1), ("padding", padding, 0)):
+        if isinstance(val, bool) or not isinstance(val, int) or val < low:
+            raise ValueError(
+                f"ag_conv2d: {name} 必须是{'正' if low else '非负'}整数，收到 {val!r}")
     out_h = (height + 2 * padding - kh) // stride + 1
     out_w = (width + 2 * padding - kw) // stride + 1
     if out_h <= 0 or out_w <= 0:
@@ -27497,9 +27747,10 @@ class Conv2dModule(Module):
         self.in_channels = _ag_check_pos_int(in_channels, "Conv2dModule")
         self.out_channels = _ag_check_pos_int(out_channels, "Conv2dModule")
         self.kernel_size = _ag_check_pos_int(kernel_size, "Conv2dModule")
-        for name, val in (("stride", stride), ("padding", padding)):
-            if isinstance(val, bool) or not isinstance(val, int) or val < 1:
-                raise ValueError(f"Conv2dModule: {name} 必须是正整数，收到 {val!r}")
+        for name, val, lo in (("stride", stride, 1), ("padding", padding, 0)):
+            if isinstance(val, bool) or not isinstance(val, int) or val < lo:
+                raise ValueError(
+                    f"Conv2dModule: {name} 必须是{'正' if lo else '非负'}整数，收到 {val!r}")
         self.stride = int(stride)
         self.padding = int(padding)
         import random
@@ -27720,10 +27971,10 @@ class DistributedSampler:
         shuffle: 是否打乱（每个 epoch 用 ``set_epoch`` 换种子）
         seed: 打乱种子
 
-    行为：shuffle=False 时把 ``range(n)`` 按 ``rank`` 跨步切分；样本数不能被
-    world_size 整除时，各 rank 长度相差至多 1。shuffle=True 时先用 seed 排列，
-    再按 epoch 派生种子重排；为保证各 rank 长度一致，尾部会循环补样本（与
-    PyTorch DistributedSampler 的 padding 类似，补的样本可能重复）。
+    行为：shuffle=False 时把 ``range(n)`` 按 ``rank`` 跨步切分；shuffle=True 时先用
+    seed 排列，再按 epoch 派生种子重排。两种模式下，样本数不能被 world_size
+    整除时都会从头循环补样本，使各 rank 长度严格相等（与 PyTorch
+    DistributedSampler 的 padding 类似，补的样本会重复）。
     """
 
     def __init__(self, num_samples, world_size=1, rank=0, shuffle=False,
@@ -27798,6 +28049,7 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
 
     返回：``(loss, grads)``，grads 结构与 ``_mlp_backward`` 相同（按层序，
     每项 ``(grad_w, grad_b)``）。
+    各 rank 样本数不等时按样本数加权，结果与单机全局样本均值一致。
     """
     world = _dp_check_world(world_size, "data_parallel_grads")
     if not isinstance(xs, (list, tuple)) or not xs:
@@ -27810,12 +28062,14 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
     batch = math.ceil(n / world)
     per_rank = []
     rank_losses = []
+    rank_sizes = []
     for r in range(world):
         start = r * batch
         end = min(n, start + batch)
         if start >= end:
             per_rank.append(None)
             rank_losses.append(0.0)
+            rank_sizes.append(0)
             continue
         local_xs, local_ys = xs[start:end], ys[start:end]
         grads = None
@@ -27842,6 +28096,7 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
                         grads[li][1][i] += gb[i]
         mean_loss = total / len(local_xs)
         rank_losses.append(mean_loss)
+        rank_sizes.append(len(local_xs))
         for li in range(len(grads)):
             for i in range(len(grads[li][0])):
                 for j in range(len(grads[li][0][0])):
@@ -27852,7 +28107,7 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
 
     count = sum(1 for g in per_rank if g is not None)
     flat_lists = []
-    for g in per_rank:
+    for g, size in zip(per_rank, rank_sizes):
         if g is None:
             continue
         flat = []
@@ -27860,7 +28115,10 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
             for row in gw:
                 flat.extend(row)
             flat.extend(gb)
-        flat_lists.append(flat)
+        # 各 rank 的局部样本数可能不等（n 不能被 world 整除），
+        # 按 size*count/n 缩放后再取均值，等价于全局样本均值
+        factor = size * count / float(n)
+        flat_lists.append([v * factor for v in flat])
     avg = all_reduce(flat_lists, op="mean") if count > 1 else flat_lists[0]
 
     avg_grads = []
@@ -27875,7 +28133,7 @@ def data_parallel_grads(model, xs, ys, world_size=2, loss="mse"):
         new_gb = avg[offset:offset + len(gb)]
         offset += len(gb)
         avg_grads.append((new_gw, new_gb))
-    mean_loss = sum(rank_losses) / max(1, count)
+    mean_loss = sum(l * sz for l, sz in zip(rank_losses, rank_sizes)) / float(n)
     return mean_loss, avg_grads
 
 
@@ -28523,7 +28781,9 @@ class BlipProjector(Module):
         self.net = SequentialModule(
             LinearModule(self.image_dim, self.hidden, seed=seed),
             ReLUModule(),
-            LinearModule(self.hidden, self.text_dim, seed=seed),
+            # 两层用同一个 seed 会抽到同一串随机数（同形状时权重完全相同），第二层错开
+            LinearModule(self.hidden, self.text_dim,
+                         seed=None if seed is None else seed + 1),
         )
 
     def forward(self, image_embeds):
@@ -28596,7 +28856,9 @@ class LlavaProjector(Module):
         self.net = SequentialModule(
             LinearModule(self.in_dim, self.hidden, seed=seed),
             ReLUModule(),
-            LinearModule(self.hidden, self.d_model, seed=seed),
+            # 两层用同一个 seed 会抽到同一串随机数（同形状时权重完全相同），第二层错开
+            LinearModule(self.hidden, self.d_model,
+                         seed=None if seed is None else seed + 1),
         )
 
     def forward(self, patch_embeds):
@@ -32252,11 +32514,18 @@ class FCMAEReconstructor:
         self.rng = random.Random(seed)
         self.mask_value = [0.0] * channels
         self.grad_mask_value = [0.0] * channels
-        self.blocks = [ConvNeXtV2Block(channels, kernel_size=3, expansion=2,
-                                       layer_scale_init=layer_scale_init)
-                       for _ in range(num_blocks)]
-        self.decoder = Layer(channels, channels * patch_size * patch_size,
-                             "linear")
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.blocks = [ConvNeXtV2Block(channels, kernel_size=3, expansion=2,
+                                           layer_scale_init=layer_scale_init)
+                           for _ in range(num_blocks)]
+            self.decoder = Layer(channels, channels * patch_size * patch_size,
+                                 "linear")
+        finally:
+            if seed is not None:
+                random.setstate(_saved_state)
         self.grad_dec_w = [[0.0] * self.decoder.fan_in
                            for _ in range(self.decoder.fan_out)]
         self.grad_dec_b = [0.0] * self.decoder.fan_out
@@ -32743,8 +33012,8 @@ def noisy_student_loss_and_backward(student, teacher, xs, ys,
                                     alpha=0.5, temperature=2.0):
     """Noisy Student：学生同时学硬标签与教师的软标签（知识蒸馏 + 噪声）。
 
-    返回 `(loss, grads)`；`grads` 是 `[(grad_w, grad_b), ...]`，可交给
-    `Adam(student).step(grads)`。教师参数不更新。
+    返回 `(loss, grads)`；`grads` 是 `[(grad_w, grad_b), ...]`（与 `loss` 一致，
+    均为样本平均），可交给 `Adam(student).step(grads)`。教师参数不更新。
     """
     _p112_check_mlp(student, "noisy_student_loss_and_backward.student")
     _p112_check_mlp(teacher, "noisy_student_loss_and_backward.teacher")
@@ -32787,6 +33056,9 @@ def noisy_student_loss_and_backward(student, teacher, xs, ys,
                      + float(alpha) * T * (p[k] - q[k]))
         grads = _mlp_backward(student, d)
         _mlp_accumulate(zero_w, zero_b, grads)
+    inv_n = 1.0 / n
+    zero_w = [[[v * inv_n for v in row] for row in layer_w] for layer_w in zero_w]
+    zero_b = [[v * inv_n for v in layer_b] for layer_b in zero_b]
     return total / n, list(zip(zero_w, zero_b))
 
 
@@ -33129,11 +33401,25 @@ class ConvNeXtBlock:
         _conv_sgd(self.dw, lr)
         _conv_sgd(self.pw1, lr)
         _conv_sgd(self.pw2, lr)
+        # 归一化层的仿射参数 gamma / beta 也要更新（梯度收在 norm_grads）
+        for c in range(self.channels):
+            self.gamma[c] -= lr * self.norm_grads["gamma"][c]
+            self.beta[c] -= lr * self.norm_grads["beta"][c]
 
     def adam_step(self, lr, beta1=0.9, beta2=0.999, eps=1e-8):
         _conv_adam(self.dw, lr, beta1, beta2, eps)
         _conv_adam(self.pw1, lr, beta1, beta2, eps)
         _conv_adam(self.pw2, lr, beta1, beta2, eps)
+        if not hasattr(self, "_ng_state"):
+            self._ng_state = {"t": 0,
+                              "m_g": [0.0] * self.channels, "v_g": [0.0] * self.channels,
+                              "m_b": [0.0] * self.channels, "v_b": [0.0] * self.channels}
+        st = self._ng_state
+        st["t"] += 1
+        _adam_apply(self.gamma, self.norm_grads["gamma"], st["m_g"], st["v_g"],
+                    st["t"], lr, beta1, beta2, eps)
+        _adam_apply(self.beta, self.norm_grads["beta"], st["m_b"], st["v_b"],
+                    st["t"], lr, beta1, beta2, eps)
 
     def forward(self, x):
         if not x or not x[0] or not x[0][0]:
@@ -35937,6 +36223,23 @@ def _norm_rows_forward(norm, rows):
     return out, cache
 
 
+def _norm_grads_accumulate(store, key, grad_gamma, grad_beta):
+    """把本次反向的 LayerNorm (gamma, beta) 梯度累加进 ``store[key]``。
+
+    各块的其余参数梯度都是跨多次 ``backward`` 累加的（直到 ``zero_grad``），
+    归一化层也必须一致，不能直接覆盖。
+    """
+    cur = store.get(key)
+    if cur is None:
+        store[key] = (list(grad_gamma), list(grad_beta))
+        return
+    cg, cb = cur
+    for i in range(len(grad_gamma)):
+        cg[i] += grad_gamma[i]
+    for i in range(len(grad_beta)):
+        cb[i] += grad_beta[i]
+
+
 def _norm_rows_backward(norm, cache, drows):
     """`_norm_rows_forward` 的反向，返回 (grad_gamma, grad_beta, dx_rows)"""
     d = norm.d
@@ -37018,6 +37321,7 @@ class GCNLayer:
         self.activation_name = activation
         self.self_loops = bool(self_loops)
         self.act_fn, self.act_deriv = _g_act(activation)
+        self.use_bias = bool(bias)
         self.dense = _GDense(in_features, out_features, random.Random(seed))
         self._cache = None
 
@@ -37039,13 +37343,17 @@ class GCNLayer:
         dz = ([_g_scale_rows(self.act_deriv(z[i]), dout[i]) for i in range(n)]
               if self.act_fn else dout)
         dax = self.dense.backward(dz)
+        if not self.use_bias:
+            # bias=False：偏置恒为 0，不累积梯度，优化器更新也是 0
+            self.dense.gb[:] = [0.0] * len(self.dense.gb)
         return _g_matmul_t(an, dax)
 
     def zero_grad(self):
         self.dense.zero_grad()
 
     def param_count(self) -> int:
-        return self.dense.param_count()
+        n = self.dense.param_count()
+        return n if self.use_bias else n - self.out_features
 
     def sgd_step(self, lr: float):
         self.dense.sgd_step(lr)
@@ -37924,7 +38232,8 @@ class MPNNLayer:
 class GCNIILayer:
     """GCNII：``H^{l+1} = sigma(((1-alpha) A_hat H^l + alpha H^0)((1-beta_l) I + beta_l W))``
 
-    ``beta_l = log(lam / l + 1)``（``layer_index`` 即 l）。与原始论文一致，
+    ``beta_l = log(lam / l + 1)``，其中 ``l = layer_index + 1``（``layer_index`` 从 0 数起，
+    第一层 l=1）。与原始论文一致，
     要求输入输出同宽（各层共享宽度），``H^0`` 由调用方作为第三个参数传入
     （缺省用本层输入）。
     """
@@ -37978,6 +38287,7 @@ class GCNIILayer:
         n = _g_check_x(X, 'GCNIILayer.forward')
         _g_check_adj(adj, n, 'GCNIILayer.forward')
         d = self.in_features
+        self._h0_is_x = H0 is None   # H0 缺省时就是 X 本身，反向要把两路梯度都给 X
         if H0 is None:
             H0 = X
         if not isinstance(H0, list) or len(H0) != n:
@@ -38022,7 +38332,10 @@ class GCNIILayer:
         dax = [[k * dmix[i][r] for r in range(d)] for i in range(n)]
         self.grad_h0 = [[self.alpha * dmix[i][r] for r in range(d)]
                         for i in range(n)]
-        return _g_matmul_t(an, dax)
+        dX = _g_matmul_t(an, dax)
+        if getattr(self, '_h0_is_x', False):
+            dX = [[dX[i][r] + self.grad_h0[i][r] for r in range(d)] for i in range(n)]
+        return dX
 
     def zero_grad(self):
         d = self.in_features
@@ -38587,7 +38900,7 @@ def diverse_beam_search(step_logprobs, prompt_ids, num_beams: int = 4,
                         diversity_penalty: float = 0.5, eos_id=None):
     """多样束搜索（不依赖具体模型）：``step_logprobs(ids) -> 逐步 log 概率``
 
-    所有 beam 从同一个前缀出发；每步对每个 beam 取 `2*num_beams` 个候选，
+    所有 beam 从同一个前缀出发（第一步只扩展这一条前缀，之后保持 `num_beams` 条）；每步对每个 beam 取 `2*num_beams` 个候选，
     第一条 beam 直接取最高分，其余用 `diverse_beam_select` 的扣分规则挑不同 token
     （Diverse Beam Search 的组间惩罚项，这里简化为单组）。命中 `eos_id` 的序列
     立刻进 `finished`，不再扩展。
@@ -38600,8 +38913,10 @@ def diverse_beam_search(step_logprobs, prompt_ids, num_beams: int = 4,
         raise ValueError('diverse_beam_search(step_logprobs) 必须是可调用对象')
     if num_return > num_beams:
         raise ValueError('diverse_beam_search: num_return 不能大于 num_beams')
-    beams = [list(prompt) for _ in range(num_beams)]
-    scores = [0.0 for _ in range(num_beams)]
+    # 所有 beam 共享同一前缀：第一步只扩展一条 beam，避免 num_beams 份相同候选
+    # 被重复选中、最终返回完全相同的序列。
+    beams = [list(prompt)]
+    scores = [0.0]
     finished = []
     for _ in range(max_new_tokens):
         entries = []
@@ -38737,6 +39052,16 @@ class _W7eNfa:
         return live
 
 
+_W7E_ESCAPES = {
+    "d": lambda ch: ch.isdigit(),
+    "D": lambda ch: not ch.isdigit(),
+    "w": lambda ch: ch.isalnum() or ch == "_",
+    "W": lambda ch: not (ch.isalnum() or ch == "_"),
+    "s": lambda ch: ch.isspace(),
+    "S": lambda ch: not ch.isspace(),
+}
+
+
 def _w7e_regex_parse(pattern):
     """极简正则解析：字面量、. ^ $ * + ? 与 [..] 字符类、| 与分组。"""
     if not isinstance(pattern, str):
@@ -38774,15 +39099,12 @@ def _w7e_regex_parse(pattern):
             nxt = take()
             if nxt is None:
                 raise ValueError("RegexGrammar: 结尾多了反斜杠")
-            if nxt == "d":
-                return ("set", _w7e_char_predicate("digit"))
-            if nxt == "w":
-                return ("set", _w7e_char_predicate("alnum"))
-            if nxt == "s":
-                return ("set", _w7e_char_predicate("space"))
+            if nxt in _W7E_ESCAPES:
+                return ("set", _W7E_ESCAPES[nxt])
             return ("lit", nxt)
         if ch == "[":
             body = []
+            class_preds = []
             negate = False
             if peek() == "^":
                 take()
@@ -38798,6 +39120,10 @@ def _w7e_regex_parse(pattern):
                     nxt = take()
                     if nxt is None:
                         raise ValueError("RegexGrammar: 字符类里的转义不完整")
+                    if nxt in _W7E_ESCAPES:  # [\d_] 这类：整类并入
+                        class_preds.append(_W7E_ESCAPES[nxt])
+                        first = False
+                        continue
                     cur = nxt
                 # 区间：a-z（'-' 后面不是 ']' 才当区间）
                 if peek() == "-" and pos[0] + 1 < len(pattern) and pattern[pos[0] + 1] != "]":
@@ -38814,8 +39140,8 @@ def _w7e_regex_parse(pattern):
                 first = False
             allowed = set(body)
 
-            def pred(ch, _a=allowed, _n=negate):
-                hit = ch in _a
+            def pred(ch, _a=allowed, _n=negate, _p=tuple(class_preds)):
+                hit = ch in _a or any(f(ch) for f in _p)
                 return (not hit) if _n else hit
 
             return ("set", pred)
@@ -38911,7 +39237,8 @@ class RegexGrammar:
         self._live = self._nfa.live_states()
 
     def _advance(self, prefix, tokens):
-        states = {self._nfa.start}
+        # 起点要先做 ε 闭包，否则可空正则（如 ``a*``）对空串会被判为不接受
+        states = self._nfa.closure({self._nfa.start})
         for tok in tokens:
             states = self._nfa.step(states, tok)
             if not states:
@@ -39081,25 +39408,20 @@ def json_grammar():
     """JSON 的结构语法（对象/数组/值），字符串与数字用词表里的类别 token 表示。
 
     终结符：`{` `}` `[` `]` `:` `,` `true` `false` `null`；
-    以及三个谓词终结符 `STR`（形如 `"..."`）、`NUM`（形如 `-?digits(.digits)?`）、
+    以及三个谓词终结符 `STR`（形如 `"..."`）、`NUM`（JSON 数字：`-?int(.frac)?([eE][+-]?exp)?`，不允许前导零）、
     `LIT`（`true`/`false`/`null`）。演示里直接把类别名当 token 用即可。
     """
     str_tok = lambda t: t == "STR" or (len(t) >= 2 and t[0] == '"' and t[-1] == '"')
+
+    import re as _re
+    _num_re = _re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?\Z")
 
     def num_tok(t):
         if t == "NUM":
             return True
         if not isinstance(t, str) or not t:
             return False
-        body = t[1:] if t[0] == "-" else t
-        if not body:
-            return False
-        if body.count(".") == 0:
-            return body.isdigit()
-        if body.count(".") != 1:
-            return False
-        head, tail = body.split(".")
-        return head.isdigit() and tail.isdigit()
+        return _num_re.match(t) is not None
 
     lit_tok = lambda t: t in ("true", "false", "null", "LIT")
     return CFGGrammar({
@@ -39150,12 +39472,21 @@ def json_tokens(text):
 
 
 def grammar_allowed(grammar, prefix, vocabulary):
+    """受约束解码：返回 `vocabulary` 中、接在 `prefix` 之后仍能满足语法的 token 列表。
+
+    `grammar` 必须是 `RegexGrammar` 或 `CFGGrammar`，否则抛 `TypeError`；
+    `prefix` 已经不可能满足语法时返回空列表。
+    """
     if not isinstance(grammar, (RegexGrammar, CFGGrammar)):
         raise TypeError("grammar_allowed: 需要 RegexGrammar 或 CFGGrammar")
     return grammar.allowed(prefix, vocabulary)
 
 
 def grammar_mask(grammar, prefix, vocabulary):
+    """`grammar_allowed` 的布尔掩码形式：与 `vocabulary` 等长，允许的位置为 True。
+
+    可用来把不合法 token 的 logits 置为极小值，实现受语法约束的采样。
+    """
     allowed = set(grammar_allowed(grammar, prefix, vocabulary))
     return [tok in allowed for tok in vocabulary]
 
@@ -39618,7 +39949,10 @@ def _w8a_sgd_layer(layer, lr):
                 w_row[i] -= lr * g_row[i]
             layer.biases[j] -= lr * gb[j]
         return True
-    layer.sgd_step(lr)
+    if hasattr(layer, "sgd_step"):
+        layer.sgd_step(lr)
+    else:
+        _p2p_sgd_layer(layer, lr)
     return True
 
 
@@ -40648,9 +40982,12 @@ def train_cyclegan_step(g_ab, g_ba, d_a, d_b, real_a, real_b,
     loss_id_a, d_id_a = _cg_cycle_loss(id_a, real_a, lambda_identity)
     g_ba.backward(d_id_a)
 
-    g_ab.forward(fake_b)
+    # d_fake_b / d_fake_a 是对生成器**输出**的梯度，反传前必须让缓存回到
+    # 产生该输出的那次前向（输入分别是 real_a / real_b）；原先误用 fake_b / fake_a
+    # 当输入重新前向，激活与掩码对不上，对抗项和循环项的梯度都是错的
+    g_ab.forward(real_a)
     g_ab.backward(d_fake_b)
-    g_ba.forward(fake_a)
+    g_ba.forward(real_b)
     g_ba.backward(d_fake_a)
     g_ab.sgd_step(lr_g)
     g_ba.sgd_step(lr_g)
@@ -41399,11 +41736,12 @@ class MultiScaleGlow:
 
 # ---------- PixelCNN / WaveNet ----------
 def pixelcnn_mask(kernel_size=3, kind="A"):
-    """PixelCNN 的掩码卷积核掩码（`kind='A'` 不遮中心，`'B'` 遮中心）。
+    """PixelCNN 的掩码卷积核掩码（`kind='A'` 遮住中心，`'B'` 不遮中心）。
 
     返回 `kernel_size x kernel_size` 的 0/1 列表。约定：行索引 < 中心行时
-    整行可见；等于中心行时只看列 < 中心列（`'A'` 还包含中心本身）。
-    `'A'` 用于输入层（不能用当前像素预测自己），`'B'` 用于后续层。
+    整行可见；等于中心行时只看列 < 中心列（`'B'` 还包含中心本身）。
+    `'A'` 用于输入层（不能用当前像素预测自己），`'B'` 用于后续层
+    （此时中心位置已是前一层对「之前像素」的特征，可以看）。
     """
     k = int(_w8b_scalar(kernel_size, "kernel_size", minimum=1.0))
     if k % 2 == 0:
@@ -41419,7 +41757,7 @@ def pixelcnn_mask(kernel_size=3, kind="A"):
             if i < c:
                 row.append(1)
             elif i == c:
-                row.append(1 if (j < c or (kind == "A" and j == c)) else 0)
+                row.append(1 if (j < c or (kind == "B" and j == c)) else 0)
             else:
                 row.append(0)
         mask.append(row)
@@ -41900,6 +42238,11 @@ class PrefixCache:
         with io.open(path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         other = PrefixCache.from_dict(data)
+        if (other.num_layers != self.num_layers
+                or other.d_model != self.d_model):
+            raise ValueError(
+                'PrefixCache.load: 文件里的层数/维度 (%d, %d) 与当前缓存 (%d, %d) 不一致'
+                % (other.num_layers, other.d_model, self.num_layers, self.d_model))
         self.keys = other.keys
         self.values = other.values
         return self
@@ -42015,8 +42358,8 @@ class DoRALinear:
                 self.g_V[j][i] += row[i]
         for j in range(self.fan_out):
             for r in range(self.rank):
-                if self.B[j][r] == 0.0:
-                    continue
+                # dL/dB[j][r] 只依赖 A 与 dweff，不依赖 B 本身；B=0（标准初始化）时
+                # 绝不能跳过，否则 B 永远得不到梯度、低秩分支无法训练
                 acc = 0.0
                 for i in range(self.fan_in):
                     acc += self.scaling * self.A[r][i] * dweff[j][i]
@@ -42071,7 +42414,7 @@ class DoRALinear:
 class AdaLoRALinear:
     """AdaLoRA（简化版）：按秩重要性自适应收缩秩预算
 
-    ``y = layer(x) + scaling * B A x``，每秩维护重要性 ``imp[r]``（``|A_r|`` 与
+    ``y = act((W + scaling * B A) x + b)``，每秩维护重要性 ``imp[r]``（``|A_r|`` 与
     ``|B_:,r|`` 范数乘积的 EMA）。``prune(keep)`` 只保留最重要的 ``keep`` 个秩，
     其余把 A 的行与 B 的列整体置零并停止接收梯度；``active_ranks()`` 返回存活秩。
     """
@@ -42102,6 +42445,7 @@ class AdaLoRALinear:
         self.imp = [0.0] * rank
         self.seen = [False] * rank
         self.alive = [True] * rank
+        self.merged = False
         self.zero_grad()
         self._cache = None
 
@@ -42109,25 +42453,30 @@ class AdaLoRALinear:
         return [r for r in range(self.rank) if self.alive[r]]
 
     def forward(self, x):
-        base = self.layer.forward(x)
+        if getattr(self, 'merged', False):
+            self._cache = None
+            return self.layer.forward(x)
         h = [sum(map(_mul, self.A[r], x)) if self.alive[r] else 0.0
              for r in range(self.rank)]
-        out = []
+        delta = []
         for j in range(self.fan_out):
-            acc = base[j]
+            acc = 0.0
             for r in range(self.rank):
                 if not self.alive[r]:
                     continue
                 acc += self.scaling * self.B[j][r] * h[r]
-            out.append(acc)
+            delta.append(acc)
         self._cache = (x, h)
-        return out
+        return _lora_forward_preact(self.layer, x, delta)
 
     def backward(self, dout):
+        if getattr(self, 'merged', False):
+            return self.layer.backward(dout)[-1]
         if self._cache is None:
             raise RuntimeError('AdaLoRALinear.backward: 必须先调用 forward()')
         x, h = self._cache
-        dx = self.layer.backward(dout)[-1]
+        _gw, dz, dx = self.layer.backward(dout)
+        dout = dz   # 增量在激活之前
         for j in range(self.fan_out):
             for r in range(self.rank):
                 if not self.alive[r]:
@@ -42203,6 +42552,9 @@ class AdaLoRALinear:
                     continue
                 for i in range(self.fan_in):
                     W[j][i] += g * self.A[r][i]
+        for j in range(self.fan_out):   # 折进去之后清零 B，避免增量被重复计算
+            for r in range(self.rank):
+                self.B[j][r] = 0.0
         self.merged = True
         return self
 
@@ -42406,6 +42758,7 @@ class PagedBlockManager:
         self._ref = {}             # 物理块号 -> 引用计数
         self._tables = {}          # rid -> [物理块号, ...]
         self._swapped = {}         # rid -> 换出时的块表
+        self._swap_kept = {}       # rid -> 换出时仍被共享、继续持有引用的块号集合
         self._cow_count = 0
         self._seq = 0
 
@@ -42470,6 +42823,12 @@ class PagedBlockManager:
         who = 'PagedBlockManager.free'
         self._check_rid(rid, who)
         if rid in self._swapped:
+            for bid in self._swap_kept.pop(rid, ()):
+                self._ref[bid] -= 1
+                if self._ref[bid] <= 0:
+                    del self._ref[bid]
+                    self._free.append(bid)
+            self._free.sort()
             del self._swapped[rid]
             return []
         self._check_known(rid, who)
@@ -42540,14 +42899,19 @@ class PagedBlockManager:
                              % (who, self.swap_capacity))
         table = self._tables.pop(rid)
         released = []
+        kept = set()
         for bid in table:
-            self._ref[bid] -= 1
-            if self._ref[bid] <= 0:
-                del self._ref[bid]
-                self._free.append(bid)
-                released.append(bid)
+            if self._ref[bid] > 1:
+                # 共享块：换出的请求继续持有这份引用，换回时才能确定它还是原来的块
+                # （否则块号被回收再分配给别的请求后，换入会误以为仍是共享前缀）
+                kept.add(bid)
+                continue
+            del self._ref[bid]
+            self._free.append(bid)
+            released.append(bid)
         self._free.sort()
         self._swapped[rid] = table
+        self._swap_kept[rid] = kept
         return released
 
     def swap_in(self, rid):
@@ -42557,17 +42921,17 @@ class PagedBlockManager:
         if rid not in self._swapped:
             raise ValueError('%s: 请求 %r 不在 swap 区' % (who, rid))
         table = self._swapped.pop(rid)
-        live = [bid for bid in table if bid in self._ref]
-        miss = len(table) - len(live)
+        kept = self._swap_kept.pop(rid, set())
+        miss = sum(1 for bid in table if bid not in kept)
         if miss > len(self._free):
             self._swapped[rid] = table
+            self._swap_kept[rid] = kept
             raise ValueError('%s: 物理块不足（需要 %d，空闲 %d）'
                              % (who, miss, len(self._free)))
         mapping = {}
         new_table = []
         for bid in table:
-            if bid in self._ref:
-                self._ref[bid] += 1
+            if bid in kept:
                 mapping[bid] = bid
                 new_table.append(bid)
             else:
@@ -43636,7 +44000,7 @@ class PagedKVCache:
         self._blocks = {}          # 物理块号 -> {layer: [(k, v), ...]}
         self._free = list(range(max_blocks))
         self._tables = {}          # rid -> [物理块号, ...]（逻辑顺序）
-        self._lens = {}            # rid -> token 数
+        self._lens = {}            # rid -> 每层各自已写入的 token 数列表
         self._seq = 0
 
     # ---------- 内部 ----------
@@ -43669,12 +44033,13 @@ class PagedKVCache:
         rid = self._seq
         self._seq += 1
         self._tables[rid] = []
-        self._lens[rid] = 0
+        self._lens[rid] = [0] * self.num_layers
         return rid
 
     def length(self, rid):
         self._check_rid(rid, self._tables, 'PagedKVCache.length')
-        return self._lens[rid]
+        # 一个 token 要在每一层各 append 一次，所以 token 数取各层中最大的那个
+        return max(self._lens[rid])
 
     def append(self, rid, layer, key, value):
         """写入一个 token 的 K/V；块不够时抛 ValueError（模拟显存耗尽）"""
@@ -43684,7 +44049,7 @@ class PagedKVCache:
         k = self._check_row(key, 'key', who)
         v = self._check_row(value, 'value', who)
         table = self._tables[rid]
-        pos = self._lens[rid]
+        pos = self._lens[rid][layer]   # 该层自己的写入位置（各层独立计数）
         need = pos // self.block_size + 1
         while len(table) < need:
             if not self._free:
@@ -43694,7 +44059,7 @@ class PagedKVCache:
         blk = self._blocks.setdefault(table[need - 1], {})
         rows = blk.setdefault(layer, [])
         rows.append((k, v))
-        self._lens[rid] = pos + 1
+        self._lens[rid][layer] = pos + 1
 
     def get(self, rid, layer):
         """按逻辑顺序返回 ``{'key': [...], 'value': [...]}``（各 T 行）"""
@@ -43702,7 +44067,7 @@ class PagedKVCache:
         self._check_rid(rid, self._tables, who)
         self._check_layer(layer, who)
         keys, vals = [], []
-        remain = self._lens[rid]
+        remain = self._lens[rid][layer]
         for bid in self._tables[rid]:
             rows = self._blocks.get(bid, {}).get(layer, [])
             for k, v in rows:
@@ -43726,7 +44091,7 @@ class PagedKVCache:
     def stats(self):
         used = len(self._blocks)
         slots = used * self.block_size
-        tokens = sum(self._lens.values())
+        tokens = sum(max(v) for v in self._lens.values())
         frag = 0.0 if slots == 0 else 1.0 - tokens / slots
         return {'tokens': tokens, 'blocks_used': used,
                 'blocks_free': len(self._free), 'slots_used': tokens,
@@ -44307,15 +44672,15 @@ class SpatialDropout2d:
             raise ValueError(f"SpatialDropout2d.{who}: 输入形状必须是 (C, H, W)")
         c = len(x)
         h = len(x[0])
-        if h == 0 or any(not isinstance(row, list) or len(row) != h for row in x[0]):
-            raise ValueError(f"SpatialDropout2d.{who}: 每个通道必须是 {h}×{h} 的方阵，"
-                             f"且所有通道同形")
-        for ci in range(1, c):
-            if len(x[ci]) != h:
+        if h == 0 or not isinstance(x[0][0], list) or not x[0][0]:
+            raise ValueError(f"SpatialDropout2d.{who}: 输入形状必须是 (C, H, W)")
+        w = len(x[0][0])
+        for ci in range(c):
+            if not isinstance(x[ci], list) or len(x[ci]) != h:
                 raise ValueError(f"SpatialDropout2d.{who}: 通道 {ci} 的高与通道 0 不一致")
             for r in range(h):
-                if not isinstance(x[ci][r], list) or len(x[ci][r]) != h:
-                    raise ValueError(f"SpatialDropout2d.{who}: 通道 {ci} 第 {r} 行宽度不是 {h}")
+                if not isinstance(x[ci][r], list) or len(x[ci][r]) != w:
+                    raise ValueError(f"SpatialDropout2d.{who}: 通道 {ci} 第 {r} 行宽度不是 {w}")
         return c, h
 
     def forward(self, x):
@@ -44349,9 +44714,11 @@ class AlphaDropout:
     普通 dropout 把神经元置 0 会破坏 SELU 的零均值/单位方差性质。AlphaDropout 丢
     弃时填 ``α' = -λ·α ≈ -1.7581``，再做仿射 ``y = a·v + b`` 把一阶、二阶矩拉回：
 
-        a = (1 - p + p·α'²)^(-1/2),   b = -a·α'·p
+        a = ((1 - p)·(1 + p·α'²))^(-1/2),   b = -a·α'·p
 
-    于是 ``E[y] = 0``、``Var[y] ≈ 1``（输入已标准化时）。``eval()`` 后恒等。
+    （丢弃后 ``E[v] = p·α'``、``Var[v] = (1-p)(1 + p·α'²)``：方差要扣掉均值的平方，
+    所以 ``a`` 不是二阶矩 ``1-p+p·α'²`` 的倒数平方根。）
+    于是 ``E[y] = 0``、``Var[y] = 1``（输入已标准化时）。``eval()`` 后恒等。
     """
 
     def __init__(self, p: float = 0.2, alpha: float = -1.6732632423543772,
@@ -44366,7 +44733,7 @@ class AlphaDropout:
         self.alpha = float(alpha)
         self.scale = float(scale)
         self.alpha_p = self.alpha * self.scale
-        self.a = (1.0 - self.p + self.p * self.alpha_p * self.alpha_p) ** -0.5
+        self.a = ((1.0 - self.p) * (1.0 + self.p * self.alpha_p * self.alpha_p)) ** -0.5
         self.b = -self.a * self.alpha_p * self.p
         self.mask = None
         self.training = True
@@ -45046,6 +45413,14 @@ class LayerNorm:
         dx = [self.inv_std * (d * dx_hat[j] - s1 - self.x_hat[j] * s2) / d for j in range(d)]
         return grad_gamma, grad_beta, dx  # 约定: 最后一个元素为传播的 delta
 
+    def train(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
+    def eval(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
 
 class GroupNorm:
     """分组归一化（GroupNorm，Wu & He 2018）：CNN 小 batch 时替代 BatchNorm
@@ -45703,21 +46078,27 @@ class WeightNorm:
         w, norms = self._effective()
         self._w, self._norms = w, norms
         saved = self.inner.weights
+        saved_b = self.inner.biases
         self.inner.weights = w
+        self.inner.biases = self.b   # 可训练偏置是 self.b，必须真正参与前向
         try:
             return self.inner.forward(x)
         finally:
             self.inner.weights = saved
+            self.inner.biases = saved_b
 
     def backward(self, dout):
         if self._w is None:
             raise RuntimeError("WeightNorm.backward: 必须先调用 forward()")
         saved = self.inner.weights
+        saved_b = self.inner.biases
         self.inner.weights = self._w
+        self.inner.biases = self.b
         try:
             dW, db, dx = self.inner.backward(dout)
         finally:
             self.inner.weights = saved
+            self.inner.biases = saved_b
         dv = [[0.0] * self.fan_in for _ in range(self.fan_out)]
         dg = [0.0] * self.fan_out
         for i in range(self.fan_out):
@@ -46022,21 +46403,27 @@ class SpectralNorm:
         w = self._effective()
         self._w = w
         saved = self.inner.weights
+        saved_b = self.inner.biases
         self.inner.weights = w
+        self.inner.biases = self.b   # 可训练偏置是 self.b，必须真正参与前向
         try:
             return self.inner.forward(x)
         finally:
             self.inner.weights = saved
+            self.inner.biases = saved_b
 
     def backward(self, dout):
         if self._w is None:
             raise RuntimeError("SpectralNorm.backward: 必须先调用 forward()")
         saved = self.inner.weights
+        saved_b = self.inner.biases
         self.inner.weights = self._w
+        self.inner.biases = self.b
         try:
             dW, db, dx = self.inner.backward(dout)
         finally:
             self.inner.weights = saved
+            self.inner.biases = saved_b
         s = self.sigma
         self.grad_v = [[c / s for c in row] for row in dW]
         self.grad_b = list(db)
@@ -47636,6 +48023,14 @@ class FeedForward:
                 self.grads["W2"][i][j] += grad_W2[i][j]
             self.grads["b2"][i] += grad_b2[i]
         return dx_seq
+
+    def train(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
+
+    def eval(self):
+        """与带 dropout 的层保持接口一致；本层没有训练/评估差异，原样返回自身。"""
+        return self
 
 
 class SwiGLU:
@@ -49756,8 +50151,8 @@ def t5_relative_buckets(qlen: int, klen: int, num_buckets: int = 32,
 
     返回 ``(qlen, klen)`` 的桶编号矩阵。相对位置 ``i - j`` 先按正负切成
     「远/近」两半，近端线性分桶、远端按 ``log`` 增速分桶，再截断到
-    ``max_distance``。``bidirectional=False`` 时只保留 ``j <= i`` 的一半
-    （因果语言模型用），负相对位置被折回同一套桶。
+    ``max_distance``。``bidirectional=False`` 时只看 ``j <= i`` 的左侧距离
+    （因果语言模型用），未来位置记 0，全部桶都用于左侧距离。
     """
     _ck_int(qlen, 't5_relative_buckets(qlen)', 1)
     _ck_int(klen, 't5_relative_buckets(klen)', 1)
@@ -49786,8 +50181,17 @@ def t5_relative_buckets(qlen: int, klen: int, num_buckets: int = 32,
                     inner = min(inner, half - 1)
                 row.append(inner + (half if rel > 0 else 0))
             else:
-                # 因果版：只看左侧距离，并夹到桶表范围内
-                row.append(min(abs(rel), max_distance, num_buckets - 1))
+                # 因果版（同 T5 原实现）：只看左侧距离 i-j（未来位置记 0），
+                # 用满全部 num_buckets：近端线性、远端对数
+                n = max(-rel, 0)
+                me = num_buckets // 2
+                if n < me:
+                    row.append(n)
+                else:
+                    v = me + int(math.log(n / me)
+                                 / math.log(max_distance / me)
+                                 * (num_buckets - me))
+                    row.append(min(v, num_buckets - 1))
         ret.append(row)
     return ret
 
@@ -52379,6 +52783,10 @@ def _lm_load(filepath, restore_optimizer=False):
         for key, store in (("m", model._adam_m), ("v", model._adam_v)):
             saved_bufs = opt.get(key) or {}
             store.clear()
+            if not saved_bufs and model.step_count == 0:
+                # 还没训练过就保存的存档：Adam 状态本来就是空的（懒创建），
+                # 原先这里直接报「缺少参数块」，导致"刚建好就保存"的模型无法恢复
+                continue
             for name, param, _ in model._named_params():
                 if name not in saved_bufs:
                     raise ValueError(f"load: 优化器状态缺少参数块 {name!r}")
@@ -52830,10 +53238,13 @@ class MaskedLM:
                 corrupted, positions, _targets = self.mask_tokens(s, random.Random(seed))
                 logits = self.forward(corrupted)
                 _check_finite_logits(logits, "MaskedLM.evaluate")
+                seq_loss = 0.0
                 for t, p in enumerate(positions):
                     probs = _softmax_row(logits[p])
                     target = s[p]
-                    total += -math.log(probs[target] if probs[target] > 1e-12 else 1e-12)
+                    seq_loss += -math.log(probs[target] if probs[target] > 1e-12 else 1e-12)
+                # 与 fit 同口径：每句对被遮位置取平均，再对句子取平均
+                total += seq_loss / max(1, len(positions))
             return total / max(1, sum(1 for _ in seqs))
         finally:
             if was_training:
@@ -52907,13 +53318,22 @@ def generate_stream(model, prompt_ids, max_new_tokens: int = 16,
 
 
 def sse_event(data, event=None):
-    """把一段文本/JSON 编成 Server-Sent Events 帧（``event:`` 可选）。"""
+    """把一段文本/JSON 编成 Server-Sent Events 帧（``event:`` 可选）。
+
+    多行文本会拆成多个 ``data:`` 行（客户端按 SSE 规范用换行拼回）。
+    """
     if not isinstance(data, str):
         raise TypeError("sse_event: data 必须是字符串")
     if event is not None and not isinstance(event, str):
         raise TypeError("sse_event: event 必须是字符串或 None")
+    if event is not None and ("\n" in event or "\r" in event):
+        raise ValueError("sse_event: event 不能包含换行")
     head = "" if event is None else f"event: {event}\n"
-    return f"{head}data: {data}\n\n"
+    # SSE 规定每行一个 ``data:`` 字段，客户端再用 "\n" 拼回；多行文本若直接
+    # 嵌进一行，换行（尤其是空行）会提前结束帧、截断或伪造后续事件
+    lines = data.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    body = "".join(f"data: {line}\n" for line in lines)
+    return f"{head}{body}\n"
 
 
 def openai_chat_chunk(token, model_name: str = "ai-lite", index: int = 0,
@@ -53040,6 +53460,7 @@ class CausalLM:
         if attn_impl == "flash" and dropout != 0.0:
             raise ValueError("CausalLM: attn_impl='flash' 要求 dropout=0")
         self.attn_impl = attn_impl
+        self.flash_block_size = flash_block_size
         self.encoder = TransformerEncoder(d_model, num_heads, d_ff, num_layers,
                                           dropout, causal=True, rope=self.rope,
                                           window=window, num_kv_heads=num_kv_heads,
@@ -53326,7 +53747,11 @@ class CausalLM:
                 "num_layers": self.num_layers, "max_len": self.max_len,
                 "dropout": self.dropout, "rope": self.rope,
                 "use_abs_pos": self.use_abs_pos, "window": self.window,
-                "num_kv_heads": self.num_kv_heads}
+                "num_kv_heads": self.num_kv_heads,
+                # alibi / attn_impl / flash_block_size 也必须存：否则存档重载后
+                # 是另一个结构（ALiBi 偏置丢失），输出与保存前不一致
+                "alibi": self.alibi, "attn_impl": self.attn_impl,
+                "flash_block_size": self.flash_block_size}
 
     def save(self, filepath: str, include_optimizer: bool = False,
              quiet: bool = False):
@@ -53602,8 +54027,10 @@ class MTPLanguageModel(CausalLM):
             offset = k + 1
             W = self.mtp_W[k - 1]
             b = self.mtp_b[k - 1]
-            gW = self.mtp_grad_W[k - 1]
-            gb = self.mtp_grad_b[k - 1]
+            # 本序列的未缩放梯度先放进局部缓冲，缩放后再并入累积缓冲
+            # （直接缩放累积缓冲会把同一 batch 里前面序列的梯度也再乘一遍）
+            gW = [[0.0] * d_model for _ in range(vocab)]
+            gb = [0.0] * vocab
             n = 0
             loss_k = 0.0
             dh_k = [[0.0] * d_model for _ in range(len(h))]
@@ -53642,11 +54069,14 @@ class MTPLanguageModel(CausalLM):
                 for j in range(d_model):
                     dh[t][j] += inv * dh_k[t][j]
             # gW / gb 已按未缩放累加，统一缩放到梯度缓冲
+            accW = self.mtp_grad_W[k - 1]
+            accb = self.mtp_grad_b[k - 1]
             for v in range(vocab):
                 row = gW[v]
+                arow = accW[v]
                 for j in range(d_model):
-                    row[j] *= inv
-                gb[v] *= inv
+                    arow[j] += row[j] * inv
+                accb[v] += gb[v] * inv
         if total > 0.0:
             d_seq = self.encoder.backward(dh)
             self.embedding.backward(d_seq)
@@ -54261,10 +54691,25 @@ class Sequential:
         return delta
 
 
+def _lora_forward_preact(layer, x, delta):
+    """前向时把低秩增量 ``delta`` 加在**激活之前**：``act(W x + b + delta)``。
+
+    LoRA 的增量等价于 ``W + scaling*B@A``，作用在线性变换上；加在激活之后会让
+    ``merge()`` 之后的函数与训练时不一致（非线性层）。实现上临时把偏置换成
+    ``b + delta``，反向时 ``Layer.backward`` 返回的 ``grad_b`` 就是对激活前 z 的梯度。
+    """
+    saved = layer.biases
+    layer.biases = [b + d for b, d in zip(saved, delta)]
+    try:
+        return layer.forward(x)
+    finally:
+        layer.biases = saved
+
+
 class LoRA:
     """低秩适配（LoRA）：冻结原层，只训练两个小矩阵
 
-    ``y = Layer(x) + scaling * B (A x)``，``A`` 形状 (rank, fan_in)、
+    ``y = act((W + scaling * B A) x + b)``（增量加在激活之前，``merge()`` 精确），``A`` 形状 (rank, fan_in)、
     ``B`` 形状 (fan_out, rank)，``scaling = alpha / rank``（alpha 默认 = rank）。
 
     训练时原层参数被冻结（梯度算出来就丢弃），只更新 A/B；``merge()`` 把
@@ -54304,13 +54749,12 @@ class LoRA:
         return [(self.A, self.grad_A), (self.B, self.grad_B)]
 
     def forward(self, x):
-        base = self.layer.forward(x)
         if self.merged:
-            return base
+            return self.layer.forward(x)
         self.x = x
         self.h = [sum(map(_mul, row, x)) for row in self.A]        # (rank,)
-        delta = [sum(map(_mul, row, self.h)) for row in self.B]    # (fan_out,)
-        return [base[j] + self.scaling * delta[j] for j in range(self.fan_out)]
+        delta = [self.scaling * sum(map(_mul, row, self.h)) for row in self.B]
+        return _lora_forward_preact(self.layer, x, delta)
 
     def backward(self, delta_out):
         """返回 dx（穿过原层与低秩分支）；原层梯度被丢弃（冻结）"""
@@ -54318,7 +54762,8 @@ class LoRA:
             return self.layer.backward(delta_out)[-1]
         if self.h is None:
             raise RuntimeError("LoRA.backward: 必须先调用 forward()")
-        dx_base = self.layer.backward(delta_out)[-1]
+        _gw, dz, dx_base = self.layer.backward(delta_out)
+        delta_out = dz   # 增量在激活之前：低秩分支吃到的是对 z 的梯度
         # grad_B += scaling * outer(delta_out, h)
         for j in range(self.fan_out):
             g = self.scaling * delta_out[j]
@@ -54666,7 +55111,7 @@ class QLoRA:
 class VeRA:
     """VeRA：冻结随机低秩投影，只训练缩放向量 ``d``。
 
-    ``y = Layer(x) + scaling · B (d ⊙ (A x))``；``A (rank×fan_in)`` 与
+    ``y = act((W + scaling · B diag(d) A) x + b)``；``A (rank×fan_in)`` 与
     ``B (fan_out×rank)`` 随机初始化后冻结，``d`` 初始为 0，因此训练开始时
     与基座逐位一致。可训练参数只有 ``rank`` 个，比 LoRA 更省；``merge()``
     可以把低秩增量折进权重。
@@ -54712,14 +55157,12 @@ class VeRA:
     def forward(self, x):
         if self.merged:
             return self.layer.forward(x)
-        base = self.layer.forward(x)
         self.x = list(x)
         self.h = [sum(map(_mul, row, x)) for row in self.A]
         hd = [self.d[r] * self.h[r] for r in range(self.rank)]
-        delta = [sum(self.B[j][r] * hd[r] for r in range(self.rank))
+        delta = [self.scaling * sum(self.B[j][r] * hd[r] for r in range(self.rank))
                  for j in range(self.fan_out)]
-        return [base[j] + self.scaling * delta[j]
-                for j in range(self.fan_out)]
+        return _lora_forward_preact(self.layer, x, delta)
 
     def backward(self, delta_out):
         """返回 dx；基座梯度被丢弃（冻结）。"""
@@ -54727,7 +55170,8 @@ class VeRA:
             return self.layer.backward(delta_out)[-1]
         if self.h is None:
             raise RuntimeError("VeRA.backward: 必须先调用 forward()")
-        dx_base = self.layer.backward(delta_out)[-1]
+        _gw, dz, dx_base = self.layer.backward(delta_out)
+        delta_out = dz   # 增量在激活之前
         dh = [0.0] * self.rank
         for r in range(self.rank):
             acc = 0.0
@@ -55425,8 +55869,9 @@ def log_cosh_loss(pred, target):
 def quantile_loss(pred, target, quantile: float = 0.5):
     """分位数（pinball）损失：q=0.5 就是 MAE 的一半，q>0.5 偏保守（高估代价小）
 
-    逐元素 `max(q*e, (q-1)*e)` 的平均，其中 `e = p - y`；梯度
-    `-(1-q)/n`（e<0）或 `q/n`（e>=0）。返回 (loss, grad)。
+    逐元素 `max(q*e, (q-1)*e)` 的平均，其中 `e = y - p`（标准 pinball 定义，
+    低估代价 q、高估代价 1-q，最小化后 p 收敛到 y 的 q 分位数）；
+    对 p 的梯度 `-q/n`（e>=0）或 `(1-q)/n`（e<0）。返回 (loss, grad)。
     """
     q = float(quantile)
     if not 0.0 < q < 1.0:
@@ -55436,9 +55881,9 @@ def quantile_loss(pred, target, quantile: float = 0.5):
     loss = 0.0
     grad = []
     for y, p in zip(ts, ps):
-        e = p - y
+        e = y - p
         loss += q * e if e >= 0 else (q - 1.0) * e
-        grad.append((q if e >= 0 else (q - 1.0)) / n)
+        grad.append((-q if e >= 0 else (1.0 - q)) / n)
     return loss / n, grad
 
 
@@ -56902,7 +57347,9 @@ class Adam8bit:
         return {"optimizer": "adam8bit", "lr": self.lr,
                 "beta1": self.beta1, "beta2": self.beta2, "eps": self.eps,
                 "block_size": self.block_size,
-                "step_count": self.step_count, "state": self.state}
+                "step_count": self.step_count,
+                # 深拷贝：否则返回值和运行中的状态共用同一批对象，之后继续 step 会改到"快照"
+                "state": copy.deepcopy(self.state)}
 
     def load_state_dict(self, blob):
         if not isinstance(blob, dict):
@@ -56912,7 +57359,10 @@ class Adam8bit:
         if blob.get("block_size") != self.block_size:
             raise ValueError("Adam8bit: block_size 与当前实例不一致")
         self.step_count = int(blob.get("step_count", 0))
-        self.state = blob.get("state", {})
+        # JSON 往返会把 int 层号键变成字符串 "0"，这里还原成 int，
+        # 否则 _state_for(idx) 查不到、优化器悄悄从零状态重新开始
+        self.state = {int(k): copy.deepcopy(v)
+                      for k, v in (blob.get("state") or {}).items()}
         return self
 
 class Adam:
@@ -58243,19 +58693,21 @@ class Ranger(_LayerwiseOptimizer):
 
 
 class Adan(_LayerwiseOptimizer):
-    """Adan（2022）：Nesterov 式三阶动量（梯度 / 梯度差 / 参数差）
+    """Adan（Xie et al. 2022）：Nesterov 式三阶动量（梯度 / 梯度差 / 梯度差校正后的二阶矩）
 
-    每组参数维护五个状态：``m``（梯度 EMA）、``v``（梯度差 EMA）、``n``（参数差 EMA）、
-    ``g_prev``/``p_prev``（上一轮梯度与参数）。更新：
+    每组参数维护四个状态：``m``（梯度 EMA）、``v``（梯度差 EMA）、``n``（Nesterov 式
+    梯度平方的 EMA）、``g_prev``（上一轮梯度）。更新（与论文、官方实现一致）：
 
-        diff_g = g - g_prev
-        m = (1-b1)*g + b1*m
-        v = (1-b2)*diff_g + b2*v
-        n = (1-b3)*(p - p_prev) + b3*n
-        p -= lr * (m + b2*v) / (sqrt(n + b3*(p - p_prev)^2) + eps)
+        diff = g - g_prev                      # 第一步 diff = 0
+        m = b1*m + (1-b1)*g
+        v = b2*v + (1-b2)*diff
+        n = b3*n + (1-b3)*(g + b2*diff)^2
+        p -= lr * (m/(1-b1^t) + b2*v/(1-b2^t)) / (sqrt(n/(1-b3^t)) + eps)
+        p /= 1 + lr*weight_decay               # 官方的解耦（proximal）权重衰减
 
-    参数差项让步长对曲率有感知，这是 Adan 与 Adam 的主要区别。第一次 step 时
-    ``g_prev``/``p_prev`` 用当前值初始化，第一步退化为「Nesterov 动量的 Adam」。
+    三个动量都做偏差校正，因此第一步等价于 Adam 的第一步（``lr * sign(g)``）。
+    ``beta1/beta2/beta3`` 的默认值 0.98/0.92/0.99 是官方写法（即论文里的
+    ``1-β``），不是 Adam 那种 0.9/0.999。
     """
 
     name = "adan"
@@ -58274,86 +58726,41 @@ class Adan(_LayerwiseOptimizer):
 
     def _new_state(self, layer, kind):
         return {"m": _w9_zeros(layer, kind), "v": _w9_zeros(layer, kind),
-                "n": _w9_zeros(layer, kind), "g_prev": _w9_zeros(layer, kind),
-                "p_prev": _w9_copy(layer.weights if kind == "w" else layer.biases)}
-
-    def _first_step(self, layer, grad_w, grad_b, st_w, st_b):
-        """第一步没有参数差信息，纯 Adan 公式会因 ``sqrt(0 + 0) = 0`` 放大 1/eps 倍
-
-        所以第一步退化为**带偏差校正的 Adam**（这与官方实现的处理一致），并把
-        ``g_prev``/``p_prev`` 填好，从第二步起才进入三阶动量的完整公式。
-        """
-        lr, b1, b2, eps = self.lr, self.beta1, self.beta2, self.eps
-        wd = self.weight_decay
-        c1, c2 = 1.0 - b1, 1.0 - b2
-        for kind, param, grad, st in (("w", layer.weights, grad_w, st_w),
-                                      ("b", layer.biases, grad_b, st_b)):
-            m, v, g_prev, p_prev = st["m"], st["v"], st["g_prev"], st["p_prev"]
-            if kind == "w":
-                for j in range(layer.fan_out):
-                    pj, gpj = param[j], grad[j]
-                    mj, vj, prev_gj = m[j], v[j], g_prev[j]
-                    for i in range(len(pj)):
-                        g = gpj[i] + wd * pj[i]
-                        mj[i] = c1 * g
-                        vj[i] = c2 * g * g
-                        m_hat = mj[i] / c1
-                        v_hat = vj[i] / c2
-                        start = pj[i]
-                        pj[i] -= lr * m_hat / (math.sqrt(v_hat) + eps)
-                        prev_gj[i] = g
-                        p_prev[j][i] = start
-            else:
-                for i in range(len(param)):
-                    g = grad[i] + wd * param[i]
-                    m[i] = c1 * g
-                    v[i] = c2 * g * g
-                    m_hat = m[i] / c1
-                    v_hat = v[i] / c2
-                    start = param[i]
-                    param[i] -= lr * m_hat / (math.sqrt(v_hat) + eps)
-                    g_prev[i] = g
-                    p_prev[i] = start
+                "n": _w9_zeros(layer, kind), "g_prev": _w9_zeros(layer, kind)}
 
     def _update_layer(self, layer, grad_w, grad_b, st_w, st_b, idx):
-        if self.step_count <= 1:
-            return self._first_step(layer, grad_w, grad_b, st_w, st_b)
         lr, b1, b2, b3 = self.lr, self.beta1, self.beta2, self.beta3
         eps, wd = self.eps, self.weight_decay
+        t = self.step_count
+        first = t <= 1
+        c1 = 1.0 - b1 ** t
+        c2 = 1.0 - b2 ** t
+        c3 = 1.0 - b3 ** t
+        shrink = 1.0 + lr * wd
+
+        def one(pv, g, m, v, n, gp):
+            diff = 0.0 if first else g - gp
+            m = b1 * m + (1.0 - b1) * g
+            v = b2 * v + (1.0 - b2) * diff
+            u = g + b2 * diff
+            n = b3 * n + (1.0 - b3) * u * u
+            step = (m / c1 + b2 * v / c2) / (math.sqrt(n / c3) + eps)
+            return (pv - lr * step) / shrink, m, v, n, g
+
         for kind, param, grad, st in (("w", layer.weights, grad_w, st_w),
                                       ("b", layer.biases, grad_b, st_b)):
-            m, v, n = st["m"], st["v"], st["n"]
-            g_prev, p_prev = st["g_prev"], st["p_prev"]
+            m, v, n, g_prev = st["m"], st["v"], st["n"], st["g_prev"]
             if kind == "w":
                 for j in range(layer.fan_out):
-                    pj, gpj = param[j], grad[j]
-                    prev_gj, prev_pj = g_prev[j], p_prev[j]
-                    mj, vj, nj = m[j], v[j], n[j]
+                    pj, gj = param[j], grad[j]
+                    mj, vj, nj, gpj = m[j], v[j], n[j], g_prev[j]
                     for i in range(len(pj)):
-                        g = gpj[i] + wd * pj[i]
-                        dg = g - prev_gj[i]
-                        start = pj[i]
-                        p_diff = start - prev_pj[i]
-                        mj[i] = (1.0 - b1) * g + b1 * mj[i]
-                        vj[i] = (1.0 - b2) * dg + b2 * vj[i]
-                        nj[i] = (1.0 - b3) * p_diff * p_diff + b3 * nj[i]
-                        denom = math.sqrt(nj[i] + b3 * p_diff * p_diff) + eps
-                        pj[i] -= lr * (mj[i] + b2 * vj[i]) / denom
-                        prev_gj[i] = g
-                        prev_pj[i] = start
+                        pj[i], mj[i], vj[i], nj[i], gpj[i] = one(
+                            pj[i], gj[i], mj[i], vj[i], nj[i], gpj[i])
             else:
                 for i in range(len(param)):
-                    g = grad[i] + wd * param[i]
-                    dg = g - g_prev[i]
-                    start = param[i]
-                    p_diff = start - p_prev[i]
-                    m[i] = (1.0 - b1) * g + b1 * m[i]
-                    v[i] = (1.0 - b2) * dg + b2 * v[i]
-                    n[i] = (1.0 - b3) * p_diff * p_diff + b3 * n[i]
-                    denom = math.sqrt(n[i] + b3 * p_diff * p_diff) + eps
-                    param[i] -= lr * (m[i] + b2 * v[i]) / denom
-                    g_prev[i] = g
-                    p_prev[i] = start
+                    param[i], m[i], v[i], n[i], g_prev[i] = one(
+                        param[i], grad[i], m[i], v[i], n[i], g_prev[i])
 
 
 class Prodigy(_LayerwiseOptimizer):
@@ -58791,6 +59198,14 @@ def q_galore_quantize(weight, rank=4, bits=4):
     u, v = _galore_svd_low_rank(weight, rank)
     if not u or not v:
         raise ValueError("q_galore: 低秩分解失败（矩阵为空）")
+    # `_galore_svd_low_rank` 返回的 U/V 是单位正交方向、不含奇异值；
+    # W ≈ U·diag(σ)·V，所以先把 σ_r = u_rᵀ W v_r 乘进 U 的第 r 列，
+    # 否则 U·V 只是在方向上投影、尺度全错（满秩时也无法还原 W）
+    sigmas = []
+    for rr in range(len(v)):
+        wv = [sum(weight[i][j] * v[rr][j] for j in range(cols)) for i in range(rows)]
+        sigmas.append(max(0.0, sum(u[i][rr] * wv[i] for i in range(rows))))
+    u = [[u[i][rr] * sigmas[rr] for rr in range(len(sigmas))] for i in range(rows)]
     lr_recon = _qg_matmul(u, v)
     uq = fake_quantize(u, bits)
     vq = fake_quantize(v, bits)
@@ -59778,7 +60193,7 @@ class CyclicLR:
     `mode`：
       - `triangular`：每个周期振幅相同
       - `triangular2`：第 k 个周期振幅除以 `2**k`
-      - `exp_range`：振幅乘以 `gamma**pos`
+      - `exp_range`：振幅乘以 `gamma**(epoch-1)`（全局迭代数，跨周期持续衰减）
 
     一个周期 = `step_size_up` 轮上升 + `step_size_up` 轮下降。
     """
@@ -59817,7 +60232,7 @@ class CyclicLR:
         elif self.mode == "triangular2":
             scale = frac / (2.0 ** cycle)
         else:
-            scale = frac * (self.gamma ** pos)
+            scale = frac * (self.gamma ** (epoch - 1))   # 与 PyTorch 一致：按全局迭代数衰减
         self.optimizer.lr = self.base_lr + (self.max_lr - self.base_lr) * scale
 
 
@@ -60078,8 +60493,10 @@ class StepLR:
         self.initial_lr = optimizer.lr
 
     def step(self, epoch: int):
-        if epoch > 0 and epoch % self.step_size == 0:
-            self.optimizer.lr = self.initial_lr * (self.gamma ** (epoch // self.step_size))
+        # 闭式：每次都直接按 epoch 算 lr。原先只在 epoch 恰好是 step_size 倍数时才赋值，
+        # 从检查点恢复（直接 step(35)）或被 SequentialLR 接手时，lr 会停在上一个值上
+        epoch = max(int(epoch), 0)
+        self.optimizer.lr = self.initial_lr * (self.gamma ** (epoch // self.step_size))
 
 
 class ExponentialLR:
@@ -60143,6 +60560,10 @@ class WarmupLR:
         self.start_factor = float(start_factor)
         self.base_scheduler = base_scheduler
         self.initial_lr = optimizer.lr
+        # fit 只在每个 epoch **结束后**才调用 step(epoch)；不在构造时先把 lr 压到起点，
+        # 第 1 个 epoch 会用满额 lr 训练，warmup 最该保护的那一轮反而没被保护。
+        # （base_scheduler 是构造参数，必然先于本对象创建，已记下自己的 initial_lr，不受影响）
+        self.optimizer.lr = self.initial_lr * self.start_factor
 
     def step(self, epoch: int):
         epoch = max(int(epoch), 1)
@@ -60160,7 +60581,8 @@ class WarmupLR:
 class ReduceLROnPlateau:
     """按验证指标停滞降学习率：``lr *= factor``（PyTorch 同名调度器）
 
-    step(metric)：指标在 ``patience`` 轮内没有改善（相对 ``threshold``）时把
+    step(metric)：指标在 ``patience`` 轮内没有改善（改善量要超过**绝对**阈值 ``threshold``，
+    不是 PyTorch 默认的相对阈值）时把
     lr 乘 ``factor``，降 ``max_reductions`` 次后停在 ``min_lr``。
     mode='min' 表示指标越小越好（loss），'max' 表示越大越好（accuracy）。
     """
@@ -60770,15 +61192,41 @@ def split_data(data, val_ratio: float = 0.2, test_ratio: float = 0.1, seed: int 
         groups = {}
         for idx, label in enumerate(stratify):
             groups.setdefault(label, []).append(idx)
-        test_idx, val_idx, train_idx = [], [], []
-        for label, idxs in groups.items():
+        # 各类逐个 int() 向下取整会让 val/test 系统性偏小（每类不足 1/ratio 个样本时
+        # 直接为 0，val 甚至整个为空）。改成：总量与非分层路径一致（int(n*ratio)），
+        # 再按「最大余数法」分配到各类，保证每个划分的类内占比误差 < 1 个样本。
+        n_all = len(items)
+
+        def _alloc(total, avail):
+            quota = {lb: len(avail[lb]) * total / float(n_all) for lb in avail}
+            base = {lb: min(int(quota[lb]), len(avail[lb])) for lb in avail}
+            left = total - sum(base.values())
+            order = sorted(avail, key=lambda lb: (-(quota[lb] - int(quota[lb])), str(lb)))
+            while left > 0:
+                moved = False
+                for lb in order:
+                    if left > 0 and base[lb] < len(avail[lb]):
+                        base[lb] += 1
+                        left -= 1
+                        moved = True
+                if not moved:
+                    break
+            return base
+
+        for idxs in groups.values():
             rng.shuffle(idxs)
-            k = len(idxs)
-            n_t = int(k * test_ratio)
-            n_v = int(k * val_ratio)
-            test_idx.extend(idxs[:n_t])
-            val_idx.extend(idxs[n_t:n_t + n_v])
-            train_idx.extend(idxs[n_t + n_v:])
+        n_test = int(n_all * test_ratio)
+        n_val = int(n_all * val_ratio)
+        take_t = _alloc(n_test, groups)
+        rest = {lb: groups[lb][take_t[lb]:] for lb in groups}
+        take_v = _alloc(n_val, rest) if n_val else {lb: 0 for lb in groups}
+        test_idx, val_idx, train_idx = [], [], []
+        for lb, idxs in groups.items():
+            test_idx.extend(idxs[:take_t[lb]])
+            val_idx.extend(rest[lb][:take_v[lb]])
+            train_idx.extend(rest[lb][take_v[lb]:])
+        for part in (train_idx, val_idx, test_idx):
+            rng.shuffle(part)      # 否则训练集按类别分块排列
         return ([items[i] for i in train_idx], [items[i] for i in val_idx],
                 [items[i] for i in test_idx])
     rng.shuffle(items)
@@ -62019,10 +62467,14 @@ def k_fold_indices(n_samples: int, n_splits: int = 5, shuffle: bool = True,
         for idx, label in enumerate(stratify):
             groups.setdefault(label, []).append(idx)
         folds = [[] for _ in range(n_splits)]
+        # 轮转计数器跨类别延续：每类的余数落到不同的折上。原先每类都从第 0 折开始，
+        # 余数全堆进前几折（10 类各 1 个样本 + 5 折 → 第 0 折 10 个、其余 4 折为空）。
+        pos = 0
         for label, idxs in groups.items():
             rng.shuffle(idxs)
-            for i, idx in enumerate(idxs):
-                folds[i % n_splits].append(idx)
+            for idx in idxs:
+                folds[pos % n_splits].append(idx)
+                pos += 1
     else:
         order = list(range(n_samples))
         if shuffle:
@@ -63523,7 +63975,12 @@ class RFE:
                 ranking[remaining[t]] = round_no
             gone = set(eliminated)
             remaining = [remaining[t] for t in range(len(remaining)) if t not in gone]
-        self.support_ = [j in set(remaining) for j in range(d)]
+        # 保留的特征 = 1；被消除的按「越晚被消除序号越小」：最后一轮 = 2，第一轮最大（与 sklearn 一致）
+        kept = set(remaining)
+        for j in range(d):
+            if j not in kept:
+                ranking[j] = round_no - ranking[j] + 2
+        self.support_ = [j in kept for j in range(d)]
         self.ranking_ = ranking
         self.n_features_ = len(remaining)
         return self
@@ -63742,7 +64199,8 @@ def _w11f_distance(a, b):
 
 
 class KNNImputer:
-    """用最近的 k 个训练样本填补缺失值（只在共同观测到的列上算距离）。
+    """用最近的 k 个训练样本填补缺失值（只在共同观测到的列上算距离，
+    平方距离按 ``总列数/共享列数`` 放大，即 nan_euclidean）。
 
     weights='uniform' 时取平均，'distance' 时按 1/(d+eps) 加权；没有任何邻居与
     目标行有共同观测列时退回该列的 fit 均值。
@@ -63779,7 +64237,9 @@ class KNNImputer:
                 d2, shared = _w11f_distance(row, tr)
                 if shared == 0 or tr[j] is None:
                     continue
-                cands.append((d2, tr[j]))
+                # nan_euclidean：按 总列数/共享列数 放大，避免共享列少的行
+                # 因为「少加了几项」而显得更近
+                cands.append((d2 * len(row) / shared, tr[j]))
             if not cands:
                 out[j] = self.fill_[j]
                 continue
@@ -64217,14 +64677,17 @@ def _w11e_bc_inverse(z, lam):
 class PowerTransformer:
     """Box-Cox / Yeo-Johnson 幂变换，每个特征单独估一个 lambda（MLE）。
 
-    `method='yeo-js'`（默认，支持负数）或 `'box-cox'`（要求该特征全为正）。
+    `method='yeo-johnson'`（默认，支持负数；旧名 `'yeo-js'` 仍可用，等价）或
+    `'box-cox'`（要求该特征全为正）。
     `standardize=True` 时变换后再做一次零均值单位方差。
     lambda 用**黄金分割搜索**在 [-5, 5] 上最大化对数似然；结果是近似 MLE，不是网格最优。
     """
 
-    def __init__(self, method="yeo-js", standardize=True):
-        if method not in ("yeo-js", "box-cox"):
-            raise ValueError("PowerTransformer: method 必须是 'yeo-js' 或 'box-cox'")
+    def __init__(self, method="yeo-johnson", standardize=True):
+        if method == "yeo-js":   # 旧名（拼写不全），保留兼容
+            method = "yeo-johnson"
+        if method not in ("yeo-johnson", "box-cox"):
+            raise ValueError("PowerTransformer: method 必须是 'yeo-johnson' 或 'box-cox'")
         if not isinstance(standardize, bool):
             raise TypeError("PowerTransformer: standardize 必须是 bool")
         self.method = method
@@ -65585,6 +66048,8 @@ class TextProcessor:
 
         与 prepare_data 一致：词表外字符直接报错，不再静默映射成索引 0。
         """
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
+            raise ValueError(f"prepare_index_data: window_size 必须 >= 1，收到 {window_size!r}")
         data = []
         for i in range(len(text) - window_size):
             inp = self.encode_indices(text[i:i + window_size], strict=True)
@@ -66507,7 +66972,15 @@ def fbeta_score(y_true, y_pred, beta: float = 1.0, average: str = "binary",
     stats = precision_recall_f1(y_true, y_pred, average="none", num_classes=num_classes)
     per_class = stats["per_class"]
     if average == "micro":
-        return _f(stats["precision"], stats["recall"])
+        # 单标签多分类的 micro 口径：全局 TP = Σ recall_c·support_c，FP 总数 = FN 总数 = N - TP，
+        # 所以 micro P = micro R = TP/N（= 准确率）。stats["precision"/"recall"] 在
+        # average="none" 时是宏平均，直接拿来算 micro 会得到错误结果。
+        total = sum(row["support"] for row in per_class)
+        if not total:
+            return 0.0
+        tp_all = sum(row["recall"] * row["support"] for row in per_class)
+        micro = tp_all / total
+        return _f(micro, micro)
     if average == "weighted":
         total = sum(row["support"] for row in per_class)
         if not total:
@@ -67042,12 +67515,12 @@ def rotate_image(image, k=1):
                 v = float(rows[c][y][x])
                 if kk == 0:
                     ny, nx = y, x
-                elif kk == 1:
-                    ny, nx = x, height - 1 - y
+                elif kk == 1:           # 逆时针 90°：(y,x) -> (W-1-x, y)，与 np.rot90 一致
+                    ny, nx = width - 1 - x, y
                 elif kk == 2:
                     ny, nx = height - 1 - y, width - 1 - x
-                else:
-                    ny, nx = width - 1 - x, y
+                else:                   # 逆时针 270°（= 顺时针 90°）
+                    ny, nx = x, height - 1 - y
                 out[c][ny][nx] = v
     return out
 
@@ -67893,7 +68366,12 @@ def bradley_terry_loss(chosen_scores, rejected_scores):
         else:
             loss = -diff + _math_log(1.0 + _math_exp(diff))
         total += loss
-        sig = 1.0 / (1.0 + _math_exp(diff))   # sigmoid(-diff)
+        # sigmoid(-diff) 的稳定写法：diff 很大时 exp(diff) 会溢出
+        if diff >= 0.0:
+            e_neg = _math_exp(-diff)
+            sig = e_neg / (1.0 + e_neg)
+        else:
+            sig = 1.0 / (1.0 + _math_exp(diff))
         d_chosen.append(-sig / n)
         d_rejected.append(sig / n)
     return total / n, d_chosen, d_rejected
@@ -68906,7 +69384,7 @@ def _rlv_softmax_step_loss(logits, old_logp, action, advantage, clip_low, clip_h
         h, dh = entropy_term(row)
         loss -= entropy_coef * h
         for j in range(len(row)):
-            grad[j] += entropy_coef * dh[j]
+            grad[j] -= entropy_coef * dh[j]  # loss 里是 -coef*H，梯度取负
     return loss, grad, ratio, not use_unclipped
 
 
@@ -69038,7 +69516,7 @@ def gspo_losses(logit_seqs, old_logp_seqs, action_seqs, sequence_advantages,
                 h, dh = entropy_term([float(v) for v in seq[t_i]])
                 loss -= entropy_coef * h / t
                 for j in range(row_len):
-                    grad[j] += entropy_coef * dh[j] / t
+                    grad[j] -= entropy_coef * dh[j] / t  # loss 里是 -coef*H，梯度取负
             seq_grads.append([v / n for v in grad])
         total_loss += loss
         grads.append(seq_grads)
@@ -69499,7 +69977,7 @@ class DDPGAgent:
             _mlp_accumulate(acc_w, acc_b, cgrads)
             actor_action = self.actor.act(states[i])
             _q, _cg, _ds, dq_da = self.critic.q_grads(states[i], actor_action, 1.0)
-            daction = [-v * inv for v in dq_da]
+            daction = [-v for v in dq_da]  # 平均在下面统一乘 inv，这里不再重复除 batch
             agrads = self.actor.gradients(daction)
             act_loss_total += -_q
             _mlp_accumulate(aacc_w, aacc_b, agrads)
@@ -69632,7 +70110,7 @@ class TD3Agent(DDPGAgent):
                 actor_action = self.actor.act(states[i])
                 _q, _cg, _ds3, dq_da = self.critic.q_grads(
                     states[i], actor_action, 1.0)
-                daction = [-v * inv for v in dq_da]
+                daction = [-v for v in dq_da]  # 平均在下面统一乘 inv，这里不再重复除 batch
                 agrads = self.actor.gradients(daction)
                 actor_loss += -_q
                 _mlp_accumulate(aacc_w, aacc_b, agrads)
@@ -69885,19 +70363,27 @@ class SACAgent:
             act, logp = self.actor.sample(states[i], self.rng.randrange(1 << 30))
             qa1 = self.critic1.q(states[i], act)
             qa2 = self.critic2.q(states[i], act)
-            _, _, _ds, da1 = self.critic1.q_grads(states[i], act, 1.0)
-            _, _, _ds, da2 = self.critic2.q_grads(states[i], act, 1.0)
-            daction = [-(da1[j] + da2[j]) * 0.5 * inv
-                       for j in range(self.action_dim)]
+            # 损失是 alpha*logp - min(Q1,Q2)：取较小那个 critic 的动作梯度
+            crit_min = self.critic1 if qa1 <= qa2 else self.critic2
+            _, _, _ds, dqa = crit_min.q_grads(states[i], act, 1.0)
+            daction = [-dqa[j] for j in range(self.action_dim)]  # 平均在 _avg 里统一做
             mu, log_std, eps, sigma, z, t = self.actor._sample_cache
             dmu = []
             dlog_std = []
             for j in range(self.action_dim):
-                dz = (daction[j] * self.action_scale * (1.0 - t[j] * t[j])
-                      + self.alpha * (-(z[j] - mu[j]) / (sigma[j] * sigma[j])
-                                      + 2.0 * t[j]) * inv)
-                dmu.append(dz)
-                dlog_std.append(dz * eps[j] * sigma[j])
+                # Q 项：经 tanh 与重参数化 z = mu + sigma*eps 传到 mu / log_std
+                dq_dz = daction[j] * self.action_scale * (1.0 - t[j] * t[j])
+                # 熵项（eps 固定时对 logp 的全导数）：
+                #   d logp / d mu      = 2 t
+                #   d logp / d log_std = -1 + 2 t sigma eps
+                # 原先多减了 (z-mu)/sigma^2（只是对 z 的偏导，没抵消对 mu 的偏导），
+                # sigma 小时这一项方差爆炸。
+                dmu.append(dq_dz + self.alpha * 2.0 * t[j])
+                dls = (dq_dz * eps[j] * sigma[j]
+                       + self.alpha * (-1.0 + 2.0 * t[j] * sigma[j] * eps[j]))
+                if log_std[j] <= self.actor.log_std_min or log_std[j] >= self.actor.log_std_max:
+                    dls = 0.0       # 被 clamp 住的维度没有梯度
+                dlog_std.append(dls)
             mu_grads, std_grads = self.actor.gradients(dmu, dlog_std)
             _mlp_accumulate(aw, ab, mu_grads)
             _mlp_accumulate(sw, sb, std_grads)
@@ -70134,14 +70620,21 @@ class MambaBlock:
         self.d_conv = d_conv
         self.expand = expand
         self.d_inner = expand * d_model
-        self.in_proj = Layer(d_model, 2 * self.d_inner, "linear")
-        self.conv = _CausalConv1d(self.d_inner, self.d_inner, d_conv, dilation=1, seed=seed)
-        self.delta_proj = Layer(self.d_inner, self.d_inner, "linear")
-        self.b_proj = Layer(self.d_inner, d_state, "linear")
-        self.c_proj = Layer(self.d_inner, d_state, "linear")
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.in_proj = Layer(d_model, 2 * self.d_inner, "linear")
+            self.conv = _CausalConv1d(self.d_inner, self.d_inner, d_conv, dilation=1, seed=seed)
+            self.delta_proj = Layer(self.d_inner, self.d_inner, "linear")
+            self.b_proj = Layer(self.d_inner, d_state, "linear")
+            self.c_proj = Layer(self.d_inner, d_state, "linear")
+            self.out_proj = Layer(self.d_inner, d_model, "linear")
+        finally:
+            if seed is not None:
+                random.setstate(_saved_state)
         self.A = [[-(1.0 + s) for s in range(d_state)] for _ in range(self.d_inner)]
         self.D = [1.0] * self.d_inner
-        self.out_proj = Layer(self.d_inner, d_model, "linear")
         self._cache = None
         self.zero_grad()
 
@@ -70976,7 +71469,8 @@ def _pipe_stage_backward(layers, caches, d_out):
 def pipeline_1f1b_schedule(num_stages, num_microbatches, greedy=True):
     """生成 1F1B 风格的 microbatch 调度（纯事件列表，用于数值模拟）。
 
-    ``greedy=True`` 时每个 rank 在「能反向就反向、否则前向」的规则下每个 tick
+    当前只实现贪心规则（``greedy`` 仅为接口兼容保留，传 False 结果相同）：
+    每个 rank 在「能反向就反向、否则前向」的规则下每个 tick
     最多做一个动作；返回 ``{'events': [(tick, stage, kind, mb), ...],
     'ticks', 'busy_slots', 'bubble_fraction'}``，kind 为 ``'F'`` / ``'B'``。
     """
@@ -71337,12 +71831,12 @@ class ElectraDiscriminator:
             std = math.sqrt(2.0 / d_model)
             self.W_d = [[random.gauss(0.0, std) for _ in range(d_model)]
                         for _ in range(2)]
+            self.pos = PositionalEncoding(d_model, max_len)
+            self.encoder = TransformerEncoder(d_model, num_heads, d_ff, num_layers,
+                                              0.0, causal=False)
         finally:
             random.setstate(state)
 
-        self.pos = PositionalEncoding(d_model, max_len)
-        self.encoder = TransformerEncoder(d_model, num_heads, d_ff, num_layers,
-                                          0.0, causal=False)
         self.b_d = [0.0, 0.0]
 
         self.zero_grad()
@@ -71483,9 +71977,17 @@ class ElectraModel:
         self.max_len = max_len
         self.mask_prob = float(mask_prob)
 
-        self.generator = MaskedLM(vocab_size, d_model, num_heads, d_ff,
-                                  num_layers, max_len, dropout=0.0,
-                                  mask_prob=mask_prob, replace_prob=0.1)
+        # MaskedLM 没有 seed 参数：给了 seed 时临时固定全局随机状态，
+        # 让生成器的初始化也可复现，构造完后原样恢复。
+        _saved_state = random.getstate()
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.generator = MaskedLM(vocab_size, d_model, num_heads, d_ff,
+                                      num_layers, max_len, dropout=0.0,
+                                      mask_prob=mask_prob, replace_prob=0.1)
+        finally:
+            random.setstate(_saved_state)
         self.discriminator = ElectraDiscriminator(
             vocab_size, d_model, num_heads, d_ff, num_layers, max_len, seed=seed)
 
@@ -71611,14 +72113,21 @@ class Mamba2Block:
         self.head_dim = d_model // num_heads
         self.d_state = d_state
         self.d_inner = d_model
-        self.in_proj = Layer(d_model, 2 * self.d_inner, "linear")
-        self.dt_proj = Layer(d_model, num_heads, "linear")
-        self.b_proj = Layer(d_model, d_state, "linear")
-        self.c_proj = Layer(d_model, d_state, "linear")
+        _rng_state = random.getstate() if seed is not None else None
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.in_proj = Layer(d_model, 2 * self.d_inner, "linear")
+            self.dt_proj = Layer(d_model, num_heads, "linear")
+            self.b_proj = Layer(d_model, d_state, "linear")
+            self.c_proj = Layer(d_model, d_state, "linear")
+            self.out_proj = Layer(self.d_inner, d_model, "linear")
+        finally:
+            if _rng_state is not None:
+                random.setstate(_rng_state)
         self.A_log = [0.0] * num_heads
         self.dt_bias = [0.0] * num_heads
         self.D = [1.0] * self.d_inner
-        self.out_proj = Layer(self.d_inner, d_model, "linear")
         self._cache = None
         self.zero_grad()
 
@@ -71828,10 +72337,18 @@ class Mamba2Model:
         self.vocab_size = vocab_size
         self.d_model = d_model
         self.max_len = max_len
-        self.embedding = Embedding(vocab_size, d_model)
-        self.blocks = [Mamba2Block(d_model, num_heads, d_state, seed=seed)
-                       for _ in range(num_layers)]
-        self.head = Layer(d_model, vocab_size, "linear")
+        _rng_state = random.getstate() if seed is not None else None
+        if seed is not None:
+            random.seed(seed)
+        try:
+            self.embedding = Embedding(vocab_size, d_model)
+            self.blocks = [Mamba2Block(d_model, num_heads, d_state,
+                                       seed=None if seed is None else seed + _li)
+                           for _li in range(num_layers)]
+            self.head = Layer(d_model, vocab_size, "linear")
+        finally:
+            if _rng_state is not None:
+                random.setstate(_rng_state)
         self.grads = {"head": _layer_zero_grads(self.head)}
 
     def zero_grad(self):
@@ -72072,10 +72589,11 @@ class RWKVBlock:
         d_h2 = [[d_h2a[t][j] + d_h2b[t][j] + d_h2c[t][j] for j in range(d)]
                 for t in range(T)]
         g2, b2, d_x1_ln = _norm_rows_backward(self.ln2, c["c2"], d_h2)
-        self.norm_grads["ln2"] = (g2, b2)
+        _norm_grads_accumulate(self.norm_grads, "ln2", g2, b2)
 
         d_x1 = [[dx[t][j] + d_x1_ln[t][j] for j in range(d)] for t in range(T)]
         d_out1 = d_x1
+        dx = [list(row) for row in d_x1]   # x -> x1 的残差直通必须带上 ln2 分支的梯度
 
         gWo, gbo, d_y = _dense_rows_backward(self.Wo, c["co1"], d_out1)
         self._acc_dense("Wo", gWo, gbo)
@@ -72118,7 +72636,7 @@ class RWKVBlock:
         d_h1 = [[d_h1a[t][j] + d_h1b[t][j] + d_h1c[t][j] for j in range(d)]
                 for t in range(T)]
         g1, b1, d_x_ln = _norm_rows_backward(self.ln1, c["c1"], d_h1)
-        self.norm_grads["ln1"] = (g1, b1)
+        _norm_grads_accumulate(self.norm_grads, "ln1", g1, b1)
         for t in range(T):
             for j in range(d):
                 dx[t][j] += d_x_ln[t][j]
@@ -72817,10 +73335,11 @@ class RetNetBlock:
         gW1, gb1, d_h2 = _dense_rows_backward(self.W1, c["ca2"], d_a2)
         self._acc("W1", gW1, gb1)
         g_ln2, b_ln2, d_x1a = _norm_rows_backward(self.ln2, c["c2"], d_h2)
-        self.norm_grads["ln2"] = (g_ln2, b_ln2)
+        _norm_grads_accumulate(self.norm_grads, "ln2", g_ln2, b_ln2)
 
         d_x1 = [[dx[t][j] + d_x1a[t][j] for j in range(d)] for t in range(T)]
         d_concat, d_out1 = None, d_x1
+        dx = [list(row) for row in d_x1]   # 残差直通要带上 FFN 分支的梯度
         gWo, gbo, d_concat = _dense_rows_backward(self.Wo, c["co1"], d_out1)
         self._acc("Wo", gWo, gbo)
 
@@ -72854,7 +73373,7 @@ class RetNetBlock:
         d_h1 = [[d_h1a[t][j] + d_h1b[t][j] + d_h1c[t][j] for j in range(d)]
                 for t in range(T)]
         g_ln1, b_ln1, d_x_ln = _norm_rows_backward(self.ln1, c["c1"], d_h1)
-        self.norm_grads["ln1"] = (g_ln1, b_ln1)
+        _norm_grads_accumulate(self.norm_grads, "ln1", g_ln1, b_ln1)
         for t in range(T):
             for j in range(d):
                 dx[t][j] += d_x_ln[t][j]
@@ -73142,9 +73661,9 @@ class _SLSTMCell:
             z_pre = row[2 * d:3 * d]
             o_pre = row[3 * d:4 * d]
             i_t = [math.exp(max(-10.0, min(5.0, v))) for v in i_pre]
-            f_t = [1.0 / (1.0 + math.exp(-v)) for v in f_pre]
+            f_t = [_sigmoid_scalar(v) for v in f_pre]
             z_t = [math.tanh(v) for v in z_pre]
-            o_t = [1.0 / (1.0 + math.exp(-v)) for v in o_pre]
+            o_t = [_sigmoid_scalar(v) for v in o_pre]
             c_t = [f_t[j] * c_prev[j] + i_t[j] * z_t[j] for j in range(d)]
             n_t = [f_t[j] * n_prev[j] + i_t[j] for j in range(d)]
             h_t = []
@@ -73291,13 +73810,13 @@ class XLSTMBlock:
         gW1, gb1, d_h2 = _dense_rows_backward(self.W1, c["ca2"], d_a2)
         self.grad_W1 = (gW1, gb1)
         g_ln2, b_ln2, d_x1a = _norm_rows_backward(self.ln2, c["c2"], d_h2)
-        self.norm_grads["ln2"] = (g_ln2, b_ln2)
+        _norm_grads_accumulate(self.norm_grads, "ln2", g_ln2, b_ln2)
 
         d_x1 = [[dout[t][j] + d_x1a[t][j] for j in range(d)] for t in range(T)]
         d_s1 = self.cell.backward(d_x1)
         g_ln1, b_ln1, d_x_ln = _norm_rows_backward(self.ln1, c["c1"], d_s1)
-        self.norm_grads["ln1"] = (g_ln1, b_ln1)
-        dx = [[dout[t][j] + d_x_ln[t][j] for j in range(d)] for t in range(T)]
+        _norm_grads_accumulate(self.norm_grads, "ln1", g_ln1, b_ln1)
+        dx = [[d_x1[t][j] + d_x_ln[t][j] for j in range(d)] for t in range(T)]
         return dx
 
     def sgd_step(self, lr):
@@ -73630,7 +74149,7 @@ class DeBERTaBlock:
         gW1, gb1, d_h2 = _dense_rows_backward(self.W1, c["ca2"], d_a2)
         self.grad_W1 = (gW1, gb1)
         g_ln2, b_ln2, d_x1_ln = _norm_rows_backward(self.ln2, c["c2"], d_h2)
-        self.norm_grads["ln2"] = (g_ln2, b_ln2)
+        _norm_grads_accumulate(self.norm_grads, "ln2", g_ln2, b_ln2)
         d_x1 = [[dout[t][j] + d_x1_ln[t][j] for j in range(d)]
                 for t in range(T)]
 
@@ -73674,7 +74193,7 @@ class DeBERTaBlock:
         d_h1 = [[d_h1a[t][i] + d_h1b[t][i] + d_h1c[t][i] for i in range(d)]
                 for t in range(T)]
         g_ln1, b_ln1, d_x_ln = _norm_rows_backward(self.ln1, c["c1"], d_h1)
-        self.norm_grads["ln1"] = (g_ln1, b_ln1)
+        _norm_grads_accumulate(self.norm_grads, "ln1", g_ln1, b_ln1)
         return [[d_x1[t][j] + d_x_ln[t][j] for j in range(d)]
                 for t in range(T)]
 
@@ -73975,6 +74494,8 @@ class DETR:
         if d_model % num_heads != 0:
             raise ValueError("DETR: d_model 必须能被 num_heads 整除")
 
+        # 与库内其他模型一致：seed 只影响本模型的初始化，不污染全局随机状态
+        _detr_saved_state = random.getstate() if seed is not None else None
         if seed is not None:
             random.seed(seed)
         self.in_channels = in_channels
@@ -74013,6 +74534,8 @@ class DETR:
         self.grad_box_head = None
 
         self._cache = None
+        if _detr_saved_state is not None:
+            random.setstate(_detr_saved_state)
 
     # ---------- 基础工具 ----------
 
@@ -74411,7 +74934,10 @@ def _offline_check_float(value, name, low, high, low_open=False, high_open=False
 
 
 class IQLAgent:
-    """IQL：expectile V + 无 max 的 Q 回归 + AWR 策略提取（离散动作）。"""
+    """IQL：expectile V + 无 max 的 Q 回归 + AWR 策略提取（离散动作）。
+
+    V 的 expectile 回归与 AWR 优势使用目标 Q 网络 Q̂（与 IQL 原文一致）。
+    """
 
     def __init__(self, state_dim, num_actions, hidden=(32,), actor_lr=1e-3,
                  critic_lr=1e-3, tau=0.7, beta=3.0, gamma=0.99,
@@ -74469,10 +74995,13 @@ class IQLAgent:
 
             qs = self.q.logits(s)
             q_a = qs[a]
+            # IQL 原文：V 的 expectile 回归与策略优势都用目标网络 Q̂(s,a)，
+            # 避免 V 与 Q 互相追逐；目标网络按 target_tau 软更新。
+            q_hat = self.q_target.logits(s)[a]
             v = self.v.value(s)
 
-            # V 的 expectile 回归：Q(s,a) 为回归目标，按误差符号加权
-            diff = q_a - v
+            # V 的 expectile 回归：Q̂(s,a) 为回归目标，按误差符号加权
+            diff = q_hat - v
             w = self.tau if diff > 0.0 else (1.0 - self.tau)
             v_loss += w * diff * diff / n
             v_grads = self.v.gradients(-2.0 * w * diff / n)
@@ -74490,7 +75019,7 @@ class IQLAgent:
             _offline_accumulate(q_acc, q_grads)
 
             # 策略提取：AWR 加权行为克隆（优势 = Q(s,a) - V(s)）
-            adv = q_a - v
+            adv = q_hat - v
             weight = math.exp(min(self.beta * adv, 30.0))
             probs = self.policy.probs(s)
             pi_loss += -weight * math.log(max(probs[a], 1e-12)) / n
@@ -75714,7 +76243,12 @@ def prob_sparse_attention(q, k, v, factor=5):
 
 
 def series_decompose(x, kernel=25):
-    """Autoformer 式滑动平均分解：返回 ``(trend, seasonal)``，``x`` 是 1D 序列。"""
+    """Autoformer 式滑动平均分解：返回 ``(trend, seasonal)``，``x`` 是 1D 序列。
+
+    窗口以当前点为中心，宽 ``2*(kernel//2)+1``（奇数 kernel 就是 kernel；偶数 kernel
+    实际用 kernel+1 宽，保持对称）；序列两端窗口被截断，按实际点数取平均
+    （原论文是复制端点补齐）。
+    """
     if not x:
         raise ValueError("series_decompose: x 必须非空")
     if isinstance(kernel, bool) or not isinstance(kernel, int) or kernel < 1:
@@ -76869,6 +77403,7 @@ def ticket_smaller_than(model_a, model_b, keep_ratio=0.5):
     """诊断用：在相同评分下比较「剪枝后」与「同规模随机初始化」的训练曲线。
 
     只做参数统计，不训练；返回 `{count_a, count_b, ratio}`。
+    `keep_ratio` 仅为接口兼容保留，当前不参与计算。
     """
     _w20b_net(model_a)
     _w20b_net(model_b)
@@ -76928,7 +77463,8 @@ def clip_grads_global(grads, max_norm):
     """按**全局 L2 范数**裁剪：超阈值时整体等比缩小。
 
     返回 `(new_grads, info)`，`info` 含 `norm` / `clip_scale` / `clipped`。
-    与逐层裁剪（`clip_grad_by_norm`）不同，这里范数是所有层合并算的，DP-SGD 需要这个口径。
+    与 `clip_grad_by_norm` 同样按所有层合并的全局范数裁剪，但本函数不改入参、返回新梯度和
+    `info`（范数 / 缩放系数 / 是否被裁），DP-SGD 用的是这个口径。
     """
     limit = _w20_pos(max_norm, "max_norm", allow_zero=False)
     flat = squeeze_grads(grads)
@@ -77142,7 +77678,12 @@ def _w19c_scalar(text):
     if low in ("null", "none", "~"):
         return None
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
-        return text[1:-1]
+        if text[0] == "'":
+            return text[1:-1].replace("''", "'")
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text[1:-1]
     try:
         return int(text)
     except ValueError:
@@ -77163,10 +77704,15 @@ def _w19c_strip_comment(line):
     """去掉 `#` 之后的注释，但保留引号里的 `#`。"""
     out = []
     quote = None
+    escaped = False
     for ch in line:
         if quote:
             out.append(ch)
-            if ch == quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\" and quote == '"':
+                escaped = True
+            elif ch == quote:
                 quote = None
             continue
         if ch in ("'", '"'):
@@ -77195,7 +77741,10 @@ def parse_simple_yaml(text):
         if "\t" in stripped[:len(stripped) - len(stripped.lstrip())]:
             raise ValueError("YAML 缩进不能用制表符")
         indent = len(stripped) - len(stripped.lstrip(" "))
-        raw.append((indent, stripped.strip()))
+        content = stripped.strip()
+        if content == "-":
+            content = "- "
+        raw.append((indent, content))
     if not raw:
         return {}
 
@@ -77277,7 +77826,8 @@ def parse_simple_yaml(text):
 
 
 def dump_simple_yaml(value, indent=0):
-    """把 dict/list/标量写成 `parse_simple_yaml` 能读回的文本。"""
+    """把 dict/list/标量写成 `parse_simple_yaml` 能读回的文本（形如 `true`/`123`/`null` 的字符串会加引号，
+    含单引号/换行的字符串会被转义，读回后类型与内容保持不变）。"""
     pad = " " * indent
     lines = []
     if isinstance(value, dict):
@@ -77328,7 +77878,20 @@ def _w19c_render(value):
             raise ValueError("配置文件里不能写 NaN/inf")
         return repr(value)
     if isinstance(value, str):
-        if value == "" or any(ch in value for ch in ":#'\""):
+        if any(ord(ch) < 32 for ch in value):
+            return json.dumps(value, ensure_ascii=False)
+        need = (value == "" or value != value.strip()
+                or any(ch in value for ch in ":#'\"")
+                or value == "-" or value.startswith("- "))
+        if not need:
+            # 会被读回成 bool / null / 数字 / 内联 JSON 的字符串必须加引号
+            try:
+                need = _w19c_scalar(value) != value
+            except ValueError:
+                need = True
+            else:
+                need = need or not isinstance(_w19c_scalar(value), str)
+        if need:
             return "'%s'" % value.replace("'", "''")
         return value
     if isinstance(value, (dict, list)):
@@ -77607,6 +78170,10 @@ class CheckpointManager:
             save_model(model, path)
         manifest = self._load_manifest()
         value = self._value(metrics)
+        # 同一 epoch 重复保存（断点续训重跑）会覆盖同一文件：先清掉旧记录，
+        # 否则 history/best 里出现重复条目，keep_last/keep_best 的有效名额被挤占。
+        manifest["history"] = [r for r in manifest["history"] if r["path"] != path]
+        manifest["best"] = [r for r in manifest["best"] if r["path"] != path]
         manifest["latest"] = {"epoch": epoch, "path": path}
         manifest["history"].append({"epoch": epoch, "path": path,
                                     "metric": self.metric, "value": value})
@@ -77710,7 +78277,7 @@ def extract_choice_letter(text, num_choices: int = 4):
     m = re.findall(r"\\boxed\{\s*([A-Z])\s*\}", upper, re.IGNORECASE)
     if m and m[-1] in allowed:
         return m[-1]
-    m = re.findall(r"ANSWER\s*(?:IS|:)?\s*[:：]?\s*\(?([A-Z])\)?", upper)
+    m = re.findall(r"\bANSWER\s*(?:IS|:)?\s*[:：]?\s*\(?([A-Z])(?![A-Z])\)?", upper)
     if m:
         for letter in reversed(m):
             if letter in allowed:
@@ -78055,7 +78622,11 @@ class ModelRegistry:
     def rollback(self, name, version):
         """把某版本重新登记为最新（不删除历史）；返回新版本号。"""
         _, model = self.get(name, version)
-        return self.register(name, model, extra={"rollback_from": int(version)})
+        # 回滚出来的新版本沿用被回滚版本的指标，否则按指标挑最佳版本时会丢信息
+        old = [it for it in self._index.get(name, []) if int(it["version"]) == int(version)]
+        metrics = dict(old[0].get("metrics") or {}) if old else None
+        return self.register(name, model, metrics=metrics or None,
+                             extra={"rollback_from": int(version)})
 
 
 def _w19c_metric_map(metrics, what):
@@ -78227,7 +78798,8 @@ class ExperimentTracker:
     def _write(self, status="running", error=None):
         text = json.dumps(self.to_dict(status, error), sort_keys=True, indent=2,
                           allow_nan=False)
-        io.open(self.path, "w", encoding="utf-8", newline="\n").write(text + "\n")
+        with io.open(self.path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text + "\n")
 
     def __repr__(self):
         return "ExperimentTracker(name=%r, path=%r)" % (self.name, self.path)
@@ -78240,7 +78812,8 @@ def load_experiment(path):
     if not os.path.exists(path):
         raise ValueError("load_experiment: 文件不存在 %s" % path)
     try:
-        record = json.loads(io.open(path, encoding="utf-8").read())
+        with io.open(path, encoding="utf-8") as fh:
+            record = json.loads(fh.read())
     except ValueError as exc:
         raise ValueError("load_experiment: 不是合法 JSON（%s）" % exc)
     if not isinstance(record, dict) or "metrics" not in record:
@@ -79894,7 +80467,8 @@ def frame_signal(samples, frame_length=32, hop_length=8, pad=True):
         raise ValueError("frame_signal: 采样数 %d 少于帧长 %d" % (len(xs), frame_length))
     data = list(xs)
     if pad:
-        need = frame_length + max(0, (len(xs) - frame_length) // hop_length) * hop_length
+        # 向上取整补零：最后一段不足一帧的采样也要进最后一帧（原先向下取整，pad 实际是空操作）
+        need = frame_length + max(0, -(-(len(xs) - frame_length) // hop_length)) * hop_length
         while len(data) < need:
             data.append(0.0)
     frames = []
@@ -81292,7 +81866,9 @@ class FeatureExtractor:
         """`layer_grads`: `{层号: dL/d(该层 ReLU 后激活)}`，返回 `dL/d输入图像`。"""
         if self.acts is None:
             raise RuntimeError("FeatureExtractor.backward: 必须先调用 forward()")
-        cur = {i: g for i, g in layer_grads.items()}
+        # 深拷贝：下面会把上一层的回传梯度就地累加进 cur[idx-1]，不能改到调用方传进来的数组
+        cur = {i: [[list(row) for row in plane] for plane in g]
+               for i, g in layer_grads.items()}
         for idx in range(len(self.convs) - 1, -1, -1):
             g = cur.get(idx)
             if g is None:
@@ -81409,12 +81985,13 @@ def style_transfer(content, style, extractor=None, steps=50, lr=0.02,
             ch = len(g)
             g_n = float(ch * ch)
             d_g = [[0.0] * ch for _ in range(ch)]
+            layer_s = 0.0
             for a in range(ch):
                 for b in range(ch):
                     diff = g[a][b] - tg[a][b]
-                    s_loss += diff * diff
+                    layer_s += diff * diff
                     d_g[a][b] = 2.0 * diff / g_n
-            s_loss /= g_n
+            s_loss += layer_s / g_n
             # Gram 的梯度：dF = (dG + dG^T) F / (H*W)
             a_i = acts[i]
             _, h_i, w_i = _w17c_shape(a_i)
@@ -81608,7 +82185,7 @@ class DeepFM:
             logit += _w17b_dot(self.out_w, h) + self.out_b
 
             total_loss += _w17b_bce(logit, y)
-            g = 1.0 / (1.0 + math.exp(-logit)) - y
+            g = _sigmoid_scalar(logit) - y
 
             grads["b0"] += g
             for j in range(self.num_fields):
@@ -81822,7 +82399,7 @@ class DIN:
                                            "DIN.loss_and_grads")
             logit, attn, pooled, h = self._forward_one(cand, seq, m)
             total_loss += _w17b_bce(logit, y)
-            g = 1.0 / (1.0 + math.exp(-logit)) - y
+            g = _sigmoid_scalar(logit) - y
 
             for j in range(len(self.out_w)):
                 grads["out_w"][j] += g * h[j]
@@ -82117,7 +82694,7 @@ class NCF:
 
     def predict_proba(self, user_ids, item_ids):
         """交互概率（sigmoid）。"""
-        return [1.0 / (1.0 + math.exp(-z)) for z in self.scores(user_ids, item_ids)]
+        return [_sigmoid_scalar(z) for z in self.scores(user_ids, item_ids)]
 
     # ---------- 反向 ----------
     def loss_and_grads(self, user_ids, item_ids, labels):
@@ -82154,7 +82731,7 @@ class NCF:
         for (u, i), y in zip(pairs, ys):
             logit, g, h = self._forward_one(u, i)
             total_loss += _w17b_bce(logit, y)
-            dlogit = 1.0 / (1.0 + math.exp(-logit)) - y
+            dlogit = _sigmoid_scalar(logit) - y
 
             for k in range(self.factors):
                 grads["gmf_w"][k] += dlogit * g[k]
@@ -82325,7 +82902,7 @@ class WideAndDeep:
             logit = (_w17b_dot(self.wide_w, w) + self.wide_b
                      + _w17b_dot(self.deep_w, h) + self.deep_b)
             total_loss += _w17b_bce(logit, y)
-            dlogit = 1.0 / (1.0 + math.exp(-logit)) - y
+            dlogit = _sigmoid_scalar(logit) - y
 
             for j in range(self.num_wide):
                 grads["wide_w"][j] += dlogit * w[j]
@@ -82933,7 +83510,7 @@ def matching_logits(query, support, support_labels, num_classes):
 # ============================================================================
 
 class GridWorld:
-    """最小网格世界：连续动作 0=上 1=右 2=下 3=左。
+    """最小网格世界：离散动作 0=上 1=右 2=下 3=左。
 
     state 是 ``(row, col)``；撞墙或越界原地不动（仍然扣一步的 ``step_reward``）；
     到达 ``goal`` 得 ``goal_reward`` 并结束；超过 ``max_steps`` 视为截断
@@ -83352,8 +83929,9 @@ def mae_loss(recon, target, masked):
         for d in range(width):
             e = float(recon[idx][d]) - float(target[idx][d])
             total += e * e
-            grad[idx][d] = 2.0 * e / len(masked)
-    return total / len(masked), grad
+            grad[idx][d] = 2.0 * e / (len(masked) * width)
+    # MSE：对被遮 patch 的所有元素取平均（原先只除以 patch 数，结果是 MSE 的 width 倍）
+    return total / (len(masked) * width), grad
 
 
 def simmim_loss(recon, target, masked, beta=1.0):
@@ -83369,11 +83947,12 @@ def simmim_loss(recon, target, masked, beta=1.0):
             e = float(recon[idx][d]) - float(target[idx][d])
             if abs(e) < beta:
                 total += 0.5 * e * e / beta
-                grad[idx][d] = e / beta / len(masked)
+                grad[idx][d] = e / beta / (len(masked) * width)
             else:
                 total += abs(e) - 0.5 * beta
-                grad[idx][d] = (1.0 if e > 0 else -1.0) / len(masked)
-    return total / len(masked), grad
+                grad[idx][d] = (1.0 if e > 0 else -1.0) / (len(masked) * width)
+    # 对被遮 patch 的所有元素取平均（原先只除以 patch 数，是均值的 width 倍）
+    return total / (len(masked) * width), grad
 
 
 def beit_loss(logits, targets, masked):
@@ -83660,8 +84239,11 @@ def barlow_twins_loss(z1, z2, lambda_=0.005):
         for j in range(d):
             sa[j] += (a[i][j] - ma[j]) ** 2
             sb[j] += (b[i][j] - mb[j]) ** 2
-    sa = [math.sqrt(v / max(1, n - 1)) for v in sa]
-    sb = [math.sqrt(v / max(1, n - 1)) for v in sb]
+    # 标准化用有偏标准差（除以 n，与官方 BatchNorm1d(affine=False) 一致）：
+    # 互相关 C = Σ/n 才是真正的相关系数，两路完全相同时对角线恰为 1。
+    # 原先用 n-1 的标准差再除以 n，对角线最大只有 (n-1)/n，相同视图也有残余损失。
+    sa = [math.sqrt(v / n) for v in sa]
+    sb = [math.sqrt(v / n) for v in sb]
     total = 0.0
     for i in range(d):
         for j in range(d):
@@ -83689,11 +84271,18 @@ def vicreg_loss(z1, z2, sim_weight=25.0, var_weight=25.0, cov_weight=1.0, eps=1e
             raise ValueError(f"vicreg_loss: {name} 必须 >= 0")
     n = len(a)
     d = len(a[0])
+    if n < 2:
+        raise ValueError("vicreg_loss: 方差/协方差项至少需要 2 个样本")
+    # 按官方实现：不变项是对 n*d 个元素取平均的 MSE；方差项是
+    # mean_j max(0, 1 - sqrt(Var_j + eps))（Var 用 n-1 的无偏估计，两路各占一半）；
+    # 协方差项是非对角元素平方和 / d（两路相加）。
+    # 原先的方差项写成 max(0, eps - Var)，hinge 目标成了 eps 而不是 1、还拿方差
+    # 而不是标准差比，等于永远为 0，防塌缩正则被悄悄关掉；不变项和协方差项也少了 /d。
     inv = 0.0
     for i in range(n):
         for j in range(d):
             inv += (a[i][j] - b[i][j]) ** 2
-    inv /= n
+    inv /= (n * d)
     var = 0.0
     cov = 0.0
     for branch in (a, b):
@@ -83702,15 +84291,14 @@ def vicreg_loss(z1, z2, sim_weight=25.0, var_weight=25.0, cov_weight=1.0, eps=1e
         for i in range(n):
             for j in range(d):
                 sd[j] += (branch[i][j] - mean[j]) ** 2
-        sd = [v / n for v in sd]
-        for j in range(d):
-            var += max(0.0, eps - sd[j])
+        sd = [v / (n - 1) for v in sd]
+        var += sum(max(0.0, 1.0 - math.sqrt(v + eps)) for v in sd) / d / 2.0
         for i in range(d):
             for j in range(i + 1, d):
                 c = 0.0
                 for k in range(n):
                     c += (branch[k][i] - mean[i]) * (branch[k][j] - mean[j])
-                cov += (c / n) ** 2
+                cov += 2.0 * (c / (n - 1)) ** 2 / d
     return sim_weight * inv + var_weight * var + cov_weight * cov
 
 
@@ -83727,7 +84315,8 @@ def sinkhorn(logits, epsilon=0.05, n_iters=3):
         raise ValueError(f"sinkhorn: epsilon 必须 > 0，收到 {epsilon!r}")
     n = len(a)
     k = len(a[0])
-    q = [[math.exp(a[i][j] / epsilon) for j in range(k)] for i in range(n)]
+    mx = max(max(row) for row in a)       # 减去全局最大值：整体缩放会被行/列归一化抵消，只防溢出
+    q = [[math.exp((a[i][j] - mx) / epsilon) for j in range(k)] for i in range(n)]
     for _ in range(n_iters):
         for i in range(n):
             s = sum(q[i])
@@ -83752,8 +84341,13 @@ def swav_loss(out1, out2, prototypes, temperature=0.1, epsilon=0.05, n_iters=3):
         raise ValueError("swav_loss: temperature 必须 > 0")
     def scores(out):
         return [[_ct_dot(row, proto) / temperature for proto in p] for row in out]
-    q1 = sinkhorn(scores(a), epsilon=epsilon, n_iters=n_iters)
-    q2 = sinkhorn(scores(b), epsilon=epsilon, n_iters=n_iters)
+    # 编码 q 由 Sinkhorn 在「原始点积」上用 epsilon 求出（论文 exp(C^T Z / ε)）；
+    # 温度 τ 只用在预测 softmax 里。原先把已除以 τ 的得分再除以 ε，等于 1/(τ·ε)
+    # = 200 倍的锐化，稍大一点的特征就 exp 溢出（OverflowError）。
+    def raw_scores(out):
+        return [[_ct_dot(row, proto) for proto in p] for row in out]
+    q1 = sinkhorn(raw_scores(a), epsilon=epsilon, n_iters=n_iters)
+    q2 = sinkhorn(raw_scores(b), epsilon=epsilon, n_iters=n_iters)
     def cross(out_scores, q):
         total = 0.0
         for i, row in enumerate(out_scores):
@@ -84800,6 +85394,7 @@ class GradAccumulator:
         self._acc_w = None
         self._acc_b = None
         self._count = 0
+        self._adam = None
 
     def accumulate(self, grads):
         if not isinstance(grads, (list, tuple)) or len(grads) != len(self.model.layers):
@@ -84836,7 +85431,11 @@ class GradAccumulator:
             gb = [v * scale for v in ab]
             avg.append((gw, gb))
         if self.optimizer == "adam":
-            Adam(self.model, lr=self.lr).step(avg)
+            # Adam 的一二阶矩与步数必须跨更新保留；原先每次都 new 一个 Adam，
+            # 等于每步都是「第一步」（更新量恒为 ±lr），动量/自适应全部失效
+            if self._adam is None:
+                self._adam = Adam(self.model, lr=self.lr)
+            self._adam.step(avg)
         else:
             _qat2_apply_sgd(self.model, avg, self.lr)
         self._acc_w = None
@@ -85063,22 +85662,30 @@ def head_scores(attention, projection="q"):
             f"head_scores: num_heads*d_k={heads * d_k} 不等于 d_model={d_model}"
         )
     rows = _w15_rows(weight)
+    # 本库权重按 [输出维][输入维] 存放（q_j = W_q[j]·x，out_j = W_o[j]·concat）：
+    # q/k/v 的第 h 头对应「行」lo:hi（输出维），W_o 的第 h 头对应「列」lo:hi（输入维）。
+    # GQA 时 W_k/W_v 只有 num_kv_heads 组行，第 h 个查询头读第 h // kv_group 组。
+    kv_group = getattr(attention, "kv_group", 1)
+    if not isinstance(kv_group, int) or isinstance(kv_group, bool) or kv_group < 1:
+        kv_group = 1
     out = []
     for h in range(heads):
-        lo, hi = h * d_k, (h + 1) * d_k
         total = 0.0
         if projection == "o":
-            for r in range(lo, hi):
-                total += _w15_abs_sum(rows[r])
-        else:
+            lo, hi = h * d_k, (h + 1) * d_k
             for row in rows:
                 total += _w15_abs_sum(row[lo:hi])
+        else:
+            g = h // kv_group if projection in ("k", "v") else h
+            lo, hi = g * d_k, (g + 1) * d_k
+            for r in range(lo, min(hi, len(rows))):
+                total += _w15_abs_sum(rows[r])
         out.append(total)
     return out
 
 
 def prune_heads(attention, ratio=0.5, keep_at_least=1):
-    """按头重要性置零最弱的注意力头（同时置零 ``W_o`` 中对应的行）。"""
+    """按头重要性置零最弱的注意力头（置零该头的 q/k/v 行与偏置，以及 ``W_o`` 中对应的列）。"""
     _w15_ratio(ratio, "prune_heads")
     heads = getattr(attention, "num_heads", None)
     d_k = getattr(attention, "d_k", None)
@@ -85088,20 +85695,31 @@ def prune_heads(attention, ratio=0.5, keep_at_least=1):
         raise ValueError("prune_heads: attention.d_k 必须是正整数")
     scores = head_scores(attention, "q")
     pruned = _w15_pick(scores, ratio, "prune_heads", keep_at_least)
+    kv_group = getattr(attention, "kv_group", 1)
+    if not isinstance(kv_group, int) or isinstance(kv_group, bool) or kv_group < 1:
+        kv_group = 1
     for h in pruned:
         lo, hi = h * d_k, (h + 1) * d_k
-        for name in ("W_q", "W_k", "W_v"):
-            weight = getattr(attention, name, None)
+        # 权重是 [输出维][输入维]：该头的 q 投影是「行」lo:hi（连同偏置）；
+        # GQA 时 k/v 由一组查询头共享，不能因为剪一个头就清掉共享的 k/v 行
+        names = ["q"] if kv_group > 1 else ["q", "k", "v"]
+        for nm in names:
+            weight = getattr(attention, "W_" + nm, None)
             if weight is None:
                 continue
-            for row in weight:
-                for c in range(lo, hi):
-                    row[c] = 0.0
+            for r in range(lo, min(hi, len(weight))):
+                for c in range(len(weight[r])):
+                    weight[r][c] = 0.0
+            bias = getattr(attention, "b_" + nm, None)
+            if isinstance(bias, list):
+                for r in range(lo, min(hi, len(bias))):
+                    bias[r] = 0.0
+        # 该头在 concat 里占据的是 W_o 的「列」lo:hi，清零后它不再影响输出
         out_w = getattr(attention, "W_o", None)
         if out_w is not None:
-            for r in range(lo, hi):
-                for c in range(len(out_w[r])):
-                    out_w[r][c] = 0.0
+            for row in out_w:
+                for c in range(lo, min(hi, len(row))):
+                    row[c] = 0.0
     kept = [h for h in range(heads) if h not in pruned]
     return {"pruned": pruned, "kept": kept, "scores": scores}
 
@@ -85600,7 +86218,11 @@ def counterfactual_example(model, x, class_index=None, steps=100, lr=0.05,
 
 
 def influence_scores(model, x, y, train_x, train_y):
-    """一阶 TracIn 影响：``-<∇L(x), ∇L(z_i)>``，正数表示该训练样本有帮助。
+    """一阶 TracIn 影响：``<∇L(x), ∇L(z_i)>``（取余弦归一化，范围 [-1, 1]）。
+
+    正数表示该训练样本有帮助：沿 ``-∇L(z_i)`` 走一小步会让 ``L(x)`` 下降
+    （``ΔL(x) = -η<∇L(x), ∇L(z_i)>``）；负数表示有害。训练样本与测试样本
+    相同时得分为 +1。
 
     只支持 ``MLP``（用 ``_mlp_backward`` 取参数梯度），损失按 MSE 的
     ``dL/dpred = 2(pred - y)`` 取。返回与 ``train_x`` 对齐的分数列表。
@@ -85646,7 +86268,7 @@ def influence_scores(model, x, y, train_x, train_y):
         if na <= 0.0 or nb <= 0.0:
             out.append(0.0)
         else:
-            out.append(-dot / (na * nb))
+            out.append(dot / (na * nb))
     return out
 
 
@@ -85897,28 +86519,46 @@ def kernel_shap(model, x, background=None, class_index=None, n_samples=100,
         raise ValueError(
             f"kernel_shap: 只有 {m} 个特征时可用的掩码太少，无法拟合线性代理模型"
         )
-    for mask in _w14e_masks(m, cap - len(masks), rng):
+    for mask in _w14e_masks(m, cap - len(masks), rng, skip_trivial=True):
         key = tuple(mask)
         if key in seen:
             continue
         seen.add(key)
         masks.append(mask)
 
+    full = _w14e_score(net, xr, cls)
+    base = _w14e_score(net, bg, cls)
     rows = []
     targets = []
     weights = []
     for mask in masks:
         row = _w14e_hybrid(xr, bg, mask)
         rows.append([float(v) for v in mask])
-        targets.append(_w14e_score(net, row, cls))
+        # 线性代理没有截距：拟合的是 f(S) - f(背景)，否则 base_value 会被
+        # 摊进每个特征的 SHAP 值里（全枚举时也与精确 Shapley 值差一个常数）。
+        targets.append(_w14e_score(net, row, cls) - base)
         weights.append(_shap_kernel_weight(m, sum(mask)))
 
-    full = _w14e_score(net, xr, cls)
-    base = _w14e_score(net, bg, cls)
-    values = _w14e_weights_ls(rows, targets, weights)
-    drift = (full - base) - sum(values)
-    shift = drift / m
-    values = [v + shift for v in values]
+    # 带等式约束 Σφ = f(x) - f(背景) 的加权最小二乘：消去最后一个特征
+    # （φ_last = D - Σ其余），不再用 1e6 的软权重 + 事后平移——后者在
+    # 全枚举时也无法还原精确 Shapley 值。
+    diff = full - base
+    if m == 1:
+        values = [diff]
+    else:
+        red_rows = []
+        red_t = []
+        red_w = []
+        for mask_row, t, w, mask in zip(rows, targets, weights, masks):
+            k = sum(mask)
+            if k == 0 or k == m:
+                continue
+            last = mask_row[m - 1]
+            red_rows.append([mask_row[j] - last for j in range(m - 1)])
+            red_t.append(t - last * diff)
+            red_w.append(w)
+        part = _w14e_weights_ls(red_rows, red_t, red_w)
+        values = part + [diff - sum(part)]
     return {
         "base_value": base,
         "output_value": full,
@@ -85957,8 +86597,10 @@ def lime_explain(model, x, class_index=None, n_samples=200, kernel_width=0.75,
             )
 
     rng = random.Random(seed)
+    base0 = _w14e_score(net, [0.0] * m, cls)
     rows = [[1.0] * m, [0.0] * m]
-    targets = [_w14e_score(net, xr, cls), _w14e_score(net, [0.0] * m, cls)]
+    # 代理模型没有截距列，截距固定为 f(0)：拟合 f(S) - f(0)，否则系数会吸收 f(0)
+    targets = [_w14e_score(net, xr, cls) - base0, 0.0]
     weights = [1.0, 1.0]
     # 同样受 2^m 限制：全 0 / 全 1 已经手动放进去了
     cap = min(n_samples, 1 << m) if m <= 20 else n_samples
@@ -85966,11 +86608,11 @@ def lime_explain(model, x, class_index=None, n_samples=200, kernel_width=0.75,
         sample = [xr[j] if keep[j] else 0.0 for j in range(m)]
         dist = sum(1 for j in range(m) if not keep[j]) / float(m)
         rows.append([float(v) for v in keep])
-        targets.append(_w14e_score(net, sample, cls))
+        targets.append(_w14e_score(net, sample, cls) - base0)
         weights.append(math.exp(-(dist * dist) / (kernel_width * kernel_width)))
 
     coefs = _w14e_weights_ls(rows, targets, weights, ridge=1e-8)
-    intercept = _w14e_score(net, [0.0] * m, cls)
+    intercept = base0
     return {
         "intercept": intercept,
         "coefs": coefs,
@@ -85992,8 +86634,8 @@ def anchor_rule(model, x, pool, class_index=None, threshold=0.9,
                 max_features=None, seed=None):
     """Anchors（简化版）：贪心找最小的「特征=取值」组合。
 
-    精度定义：在 pool 里与 x 在该组合上完全一致的样本中，预测类别与 x 相同的
-    比例。返回 ``{"features", "values", "precision", "coverage"}``；找不到达到
+    精度定义：在 pool 里与 x 在该组合上完全一致的样本中，预测类别等于目标类的
+    比例；``class_index=None`` 时目标类是模型对 x 的预测，给定时解释该指定类。返回 ``{"features", "values", "precision", "coverage"}``；找不到达到
     ``threshold`` 的组合时抛 ValueError（不返回一个假装达标的规则）。
     """
     net = _w14e_net(model)
@@ -86005,6 +86647,14 @@ def anchor_rule(model, x, pool, class_index=None, threshold=0.9,
             f"anchor_rule: threshold 必须在 (0, 1] 内，收到 {threshold!r}"
         )
     target = _w14e_argmax(net, xr)
+    if class_index is not None:
+        n_out = len(_w14e_forward(net, xr))
+        if (not isinstance(class_index, int) or isinstance(class_index, bool)
+                or not (0 <= class_index < n_out)):
+            raise ValueError(
+                f"anchor_rule: class_index 必须是 [0, {n_out}) 内的整数，收到 {class_index!r}"
+            )
+        target = class_index
     if max_features is None:
         max_features = m
     if not isinstance(max_features, int) or isinstance(max_features, bool):
@@ -86427,6 +87077,15 @@ def scorecam_heatmap(model, x, layer_index, class_index=None, n_masks=None,
     scores = []
     for c in picked:
         up = _cam_upsample(a[c], height, width)
+        # ScoreCAM 原文：遮罩先做 min-max 归一化到 [0,1]，否则遮罩的幅值
+        # （而不是空间分布）会直接缩放输入，通道得分就和激活尺度纠缠在一起
+        lo = min(min(row) for row in up)
+        hi = max(max(row) for row in up)
+        span = hi - lo
+        if span > 0.0:
+            up = [[(v - lo) / span for v in row] for row in up]
+        else:
+            up = [[0.0] * width for _ in range(height)]
         masked = [[[x[ch][r][k] * up[r][k] for k in range(width)]
                    for r in range(height)] for ch in range(len(x))]
         a2 = masked
@@ -88083,15 +88742,22 @@ def pr_auc_score(y_true, y_score) -> float:
     fp = 0
     prev_recall = 0.0
     area = 0.0
-    for _score, label, _idx in pairs:
-        if label:
-            tp += 1
-        else:
-            fp += 1
+    # 分数相同的样本必须作为一个阈值整体处理（与 sklearn 的 average_precision 一致），
+    # 否则并列分数的结果会依赖输入顺序。
+    k = 0
+    while k < len(pairs):
+        j = k
+        while j < len(pairs) and pairs[j][0] == pairs[k][0]:
+            if pairs[j][1]:
+                tp += 1
+            else:
+                fp += 1
+            j += 1
         recall = tp / positives
         precision = tp / (tp + fp)
         area += (recall - prev_recall) * precision
         prev_recall = recall
+        k = j
     return area
 
 
@@ -89695,6 +90361,8 @@ def mota_motp_idf1(gt_frames, pred_frames, iou_threshold=0.5):
     MOTA = 1 - (FN+FP+IDSW)/GT，MOTP = 已匹配框的平均 IoU，
     IDF1 用「gt id × pred id」共现矩阵的贪心二分匹配求 IDTP 后
     2·IDTP/(2·IDTP+IDFP+IDFN)。
+    ID switch 指同一 gt 轨迹相邻两次被匹配到的 pred id 不同（gt 与 pred 的 id
+    编号空间相互独立，不要求数值相等）。
     """
     who = "mota_motp_idf1"
     if not isinstance(gt_frames, (list, tuple)) or not isinstance(pred_frames, (list, tuple)):
@@ -89712,6 +90380,7 @@ def mota_motp_idf1(gt_frames, pred_frames, iou_threshold=0.5):
     n_idsw = 0
     iou_sum = 0.0
     pair_counts = {}
+    last_pid = {}
     for f, (gt, pred) in enumerate(zip(gt_frames, pred_frames)):
         gb, gid = _mot_frame(gt, who, f"gt_frames[{f}]")
         pb, pid = _mot_frame(pred, who, f"pred_frames[{f}]")
@@ -89732,8 +90401,12 @@ def mota_motp_idf1(gt_frames, pred_frames, iou_threshold=0.5):
             used_p.add(j)
             n_match += 1
             iou_sum += iou
-            if gid[i] != pid[j]:
+            # ID switch：同一个真值轨迹这次匹配到的预测 id，和它上一次被匹配的不同
+            # （gt id 与 pred id 是各自独立的编号空间，不能直接比较两者相等）
+            prev_pid = last_pid.get(gid[i])
+            if prev_pid is not None and prev_pid != pid[j]:
                 n_idsw += 1
+            last_pid[gid[i]] = pid[j]
             key = (gid[i], pid[j])
             pair_counts[key] = pair_counts.get(key, 0) + 1
         n_fn += len(gb) - len(used_g)
@@ -90080,7 +90753,8 @@ def root_mean_squared_error(y_true, y_pred) -> float:
 
 
 def mean_absolute_percentage_error(y_true, y_pred, eps: float = 1e-12) -> float:
-    """MAPE（百分比，0.1 表示 10%）；真实值为 0 时用 eps 兜底，避免除零。"""
+    """MAPE，返回百分数（10.0 表示 10%，sklearn 返回小数，二者差 100 倍）；
+    真实值为 0 时用 eps 兜底，避免除零。"""
     if not isinstance(eps, (int, float)) or isinstance(eps, bool) or eps <= 0:
         raise ValueError(f"mean_absolute_percentage_error: eps 必须是正数，收到 {eps!r}")
     yt, yp = _regression_pairs(y_true, y_pred, "mean_absolute_percentage_error")
@@ -90280,12 +90954,23 @@ def _looks_like_probs(model, sample) -> bool:
 
 
 def _optimizer_state(optimizer):
-    """把 Adam / AdamW 的动量与步数导出成可 JSON 化的 dict。
+    """把 Adam / AdamW / SGDMomentum / RMSprop 的动量缓冲导出成可 JSON 化的 dict。
 
-    其它优化器（SGD / SGDMomentum / RMSprop）的缓冲结构不同，返回 None，
-    对应文件里就不写 optimizer 字段（保持向后兼容）。
+    无状态的 SGD 以及其它优化器返回 None，对应文件里就不写 optimizer 字段
+    （保持向后兼容）。
     """
     name = type(optimizer).__name__
+    if name == "SGDMomentum":
+        # 动量缓冲挂在优化器上（不像 Adam 挂在层上）；之前不存，续训时动量从零开始
+        return {"type": "sgdmomentum", "lr": optimizer.lr,
+                "momentum": optimizer.momentum, "step_count": 0,
+                "v_w": [[list(r) for r in w] for w in optimizer.v_w],
+                "v_b": [list(b) for b in optimizer.v_b]}
+    if name == "RMSprop":
+        return {"type": "rmsprop", "lr": optimizer.lr, "alpha": optimizer.alpha,
+                "eps": optimizer.eps, "step_count": 0,
+                "s_w": [[list(r) for r in w] for w in optimizer.s_w],
+                "s_b": [list(b) for b in optimizer.s_b]}
     if name not in ("Adam", "AdamW"):
         return None
     model = optimizer.model
@@ -90319,6 +91004,18 @@ def load_optimizer_state(optimizer, state):
             f"请用 optimizer={want!r} 加载模型"
         )
     model = optimizer.model
+    if got in ("sgdmomentum", "rmsprop"):
+        wk, bk = ("v_w", "v_b") if got == "sgdmomentum" else ("s_w", "s_b")
+        sw, sb = state.get(wk), state.get(bk)
+        cw, cb = getattr(optimizer, wk), getattr(optimizer, bk)
+        if (sw is None or sb is None or len(sw) != len(cw) or len(sb) != len(cb)
+                or any(len(a) != len(b) or any(len(x) != len(y) for x, y in zip(a, b))
+                       for a, b in zip(sw, cw))
+                or any(len(a) != len(b) for a, b in zip(sb, cb))):
+            raise ValueError(f"load_optimizer_state: {wk}/{bk} 形状与模型不一致")
+        setattr(optimizer, wk, [[[float(v) for v in r] for r in w] for w in sw])
+        setattr(optimizer, bk, [[float(v) for v in b] for b in sb])
+        return True
     for key in ("m_w", "v_w", "m_b", "v_b"):
         saved = state.get(key)
         if saved is None or len(saved) != len(model.layers):
@@ -90957,7 +91654,7 @@ def onnx_mlp_forward(data, rows):
         elif op == "Tanh":
             out = [[math.tanh(v) for v in r] for r in args[0]]
         elif op == "Sigmoid":
-            out = [[1.0 / (1.0 + math.exp(-v)) for v in r] for r in args[0]]
+            out = [[_sigmoid_scalar(v) for v in r] for r in args[0]]
         elif op == "Softmax":
             out = _ox_softmax_rows(args[0])
         else:
@@ -92604,7 +93301,8 @@ def fit_grad_scaler(model, xs, ys, dtype="fp16", init_scale=65536.0,
     只模拟梯度舍入与缩放，不做真正的半精度矩阵乘，因此**没有速度收益**。
     ``model`` 可以是 ``Model``（用其 ``loss_fn``）或 ``MLP``（默认均方误差）。
     返回 ``{"loss_history", "scale_history", "skipped_steps", "steps_taken",
-    "epochs", "batches", "scaler_state"}``。
+    "epochs", "batches", "scaler_state"}``；``scale_history`` 与 ``loss_history``
+    等长，记录每轮结束时的 loss scale。
     """
     if isinstance(model, MLP):
         model = Model(model)
@@ -92645,7 +93343,7 @@ def fit_grad_scaler(model, xs, ys, dtype="fp16", init_scale=65536.0,
     rng = random.Random(seed)
     order = list(range(n))
     loss_history = []
-    batch_losses = []
+    scale_history = []
     for _ in range(epochs):
         if shuffle:
             rng.shuffle(order)
@@ -92663,10 +93361,11 @@ def fit_grad_scaler(model, xs, ys, dtype="fp16", init_scale=65536.0,
             batches += 1
         avg = total / batches
         loss_history.append(avg)
-        batch_losses.append(avg)
+        # 每轮结束时的 loss scale（原先只返回 [最终值]，名叫 history 却没有历史）
+        scale_history.append(scaler.scale)
     return {
         "loss_history": loss_history,
-        "scale_history": [scaler.scale],
+        "scale_history": scale_history,
         "skipped_steps": scaler.steps_skipped,
         "steps_taken": scaler.steps_taken,
         "epochs": epochs,
@@ -95101,16 +95800,30 @@ class VAE:
             raise ValueError("VAE.fit: lr 必须为正数")
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 0:
             raise ValueError("VAE.fit: epochs 必须是非负整数")
+        if batch_size is not None and (isinstance(batch_size, bool)
+                                       or not isinstance(batch_size, int) or batch_size < 1):
+            raise ValueError("VAE.fit: batch_size 必须是 >= 1 的整数或 None")
         rng = random.Random(seed) if seed is not None else random
         history = []
+        # batch_size 原先被接受却从不使用（永远整批）；None 仍是整批，
+        # 给定时每个 epoch 打乱后按小批更新，每个小批一次 Adam 步。
+        bs = len(data) if batch_size is None else min(batch_size, len(data))
+        order = list(range(len(data)))
         for _epoch in range(epochs):
+            if bs < len(data):
+                rng.shuffle(order)
             total = 0.0
-            self.zero_grad()
-            for x in data:
-                total += self.loss_and_backward(x, eps=_gauss_vec(self.latent_dim, rng))
-            self._scale_grads(1.0 / len(data))
-            self.adam_step(lr)
+            for start in range(0, len(order), bs):
+                chunk = order[start:start + bs]
+                self.zero_grad()
+                for i in chunk:
+                    total += self.loss_and_backward(
+                        data[i], eps=_gauss_vec(self.latent_dim, rng))
+                self._scale_grads(1.0 / len(chunk))
+                self.adam_step(lr)
             history.append(total / len(data))
+            if verbose and (_epoch + 1) % 50 == 0:
+                print(f"  epoch {_epoch + 1}/{epochs} loss={history[-1]:.6e}")
         return history
 
     def _scale_grads(self, factor):
@@ -96271,11 +96984,14 @@ class GAN:
                 row[c] *= scale
         for k in range(len(gb)):
             gb[k] *= scale
-        self._adam_t = getattr(self, "_adam_t", 0)
         if adam:
-            self._adam_t += 1
-            _adam_apply(layer.weights, gw, layer.m_w, layer.v_w, self._adam_t, lr)
-            _adam_apply(layer.biases, gb, layer.m_b, layer.v_b, self._adam_t, lr)
+            # 每层各自计步：每层的 m/v 每步只更新一次，偏差修正的 t 必须和它同步；
+            # 之前所有层共用一个计数器，一步里 +4，修正项就跑偏了。
+            steps = self.__dict__.setdefault("_adam_steps", {})
+            steps[tag] = steps.get(tag, 0) + 1
+            t = steps[tag]
+            _adam_apply(layer.weights, gw, layer.m_w, layer.v_w, t, lr)
+            _adam_apply(layer.biases, gb, layer.m_b, layer.v_b, t, lr)
         else:
             _sgd_apply(layer.weights, gw, lr)
             _sgd_apply(layer.biases, gb, lr)
@@ -96445,7 +97161,11 @@ class ControlNetZeroConv:
         ctrl, relu = self._cache
         d_r = _ld_check_image(d_out, len(d_out[0]), self.features)
         d_relu = self.zero_conv.backward(d_r)
-        d_control = self.conv_control.backward(d_relu)
+        # 前向在 conv_control 之后做了 ReLU，反向必须乘上 ReLU 的掩码（relu>0 ⇔ 预激活>0）
+        d_h = [[[d_relu[c][i][j] if relu[c][i][j] > 0.0 else 0.0
+                 for j in range(len(d_relu[c][i]))]
+                for i in range(len(d_relu[c]))] for c in range(len(d_relu))]
+        d_control = self.conv_control.backward(d_h)
         self._cache = None
         return d_control
 
@@ -97468,10 +98188,8 @@ def circle_loss(s_pos, s_neg, margin=0.25, gamma=64.0):
     dsp = [0.0] * len(sp)
     dsn = [0.0] * len(sn)
     wprod = 0.0
-    if term_p and term_n:
-        wprod = 1.0 / (1.0 + math.exp(-log_z))
-    elif term_p or term_n:
-        wprod = 1.0 / (1.0 + math.exp(-log_z))
+    if term_p or term_n:
+        wprod = _sigmoid_scalar(log_z)
     # dL/dterm_p[k] = wprod * wp[k]; term_p = -γ(1+m-s_p)(s_p-(1-m))
     # 令 a=1+m-s, d=1-m → term=-γ a (s-d)；dterm/ds = -γ( -1*(s-d) + a ) = -γ(a - (s-d))
     for k, v in enumerate(sp):
@@ -98437,7 +99155,7 @@ def tpe_search(objective, space, n_trials=30, n_startup=10, gamma=0.25,
     / {"type": "int", "low": .., "high": ..} / {"type": "choice", "values": [...]}。
     objective(params) -> float 的评分（默认越小越好，maximize=True 时越大越好）。
     前 n_startup 次均匀随机；之后用「好组/差组」的截断高斯与类别频率构造
-    密度 l(x)/g(x)，在从好组派生的候选里挑 g/l 比值最大的点继续采样。
+    密度 l(x)（好组）与 g(x)（差组），在从好组派生的候选里挑 l(x)/g(x) 最大的点评估。
     返回 {"best": {...}, "best_score": float, "trials": [{"params","score"}...],
     "mode": "max"/"min", "n_trials": n}。
     """
@@ -98490,7 +99208,7 @@ def tpe_search(objective, space, n_trials=30, n_startup=10, gamma=0.25,
                 counts[value] = counts.get(value, 0) + 1
             cat_counts[name] = counts
         best_candidate = None
-        best_ratio = -1.0
+        best_ratio = float("-inf")
         num_names = [name for name, spec in specs.items() if spec["type"] != "choice"]
         for _ in range(24):
             pick = good_idx[rng.randrange(len(good_idx))]
@@ -98527,7 +99245,6 @@ def tpe_search(objective, space, n_trials=30, n_startup=10, gamma=0.25,
                         params[name] = spec["low"] + v * (spec["high"] - spec["low"])
                 else:
                     params[name] = int(round(spec["low"] + v * (spec["high"] - spec["low"])))
-            score = float(objective(dict(params)))
             # EI（对数域，按 minimization 定义：好组密度大、差组密度小）
             log_l = 0.0
             log_g = 0.0
@@ -98549,12 +99266,14 @@ def tpe_search(objective, space, n_trials=30, n_startup=10, gamma=0.25,
                                                    catv[name]), 1e-12))
                 log_g += math.log(max(_hpo_cat_prob(spec, spec["values"], counts_g,
                                                    catv[name]), 1e-12))
-            ratio = log_g - log_l
-            if ratio > best_ratio or best_candidate is None:
+            ratio = log_l - log_g          # TPE：最大化 l(x)/g(x)（好组密度 / 差组密度）
+            if best_candidate is None or ratio > best_ratio:
                 best_ratio = ratio
-                best_candidate = (params, score)
-        trials.append({"params": best_candidate[0], "score": best_candidate[1]})
-        encoded.append(_hpo_encode(specs, best_candidate[0]))
+                best_candidate = params
+        # 只对选中的候选真正调用 objective（每个 trial 恰好一次评估）
+        score = float(objective(dict(best_candidate)))
+        trials.append({"params": best_candidate, "score": score})
+        encoded.append(_hpo_encode(specs, best_candidate))
     best = min(trials, key=lambda t: sign * t["score"])
     return {"best": dict(best["params"]), "best_score": best["score"],
             "trials": trials, "mode": "max" if maximize else "min",
@@ -99311,8 +100030,9 @@ class DeepSeekV3Block:
             for j in range(self.d_model):
                 d_ln1[j] += gg[j]
                 d_res1[t][j] += dx[j]
-        self.grad_ln1 = d_ln1
-        self.grad_ln2 = d_ln2
+        # 与 mla/moe 的梯度一致：跨多次 backward 累加（zero_grad 清零）
+        self.grad_ln1 = [a + b for a, b in zip(self.grad_ln1, d_ln1)]
+        self.grad_ln2 = [a + b for a, b in zip(self.grad_ln2, d_ln2)]
         self.aux_loss = 0.0
         if self.aux_coef > 0.0:
             aux, _ = self.moe.load_balancing_loss_and_backward(self.aux_coef)
@@ -99752,7 +100472,7 @@ class LlamaBlock:
         d_h2 = self.ffn.backward(dout_seq)
         g_ln2 = self.grads["ln2_gamma"]
         for t in range(T):
-            self.ln2.forward(h2[t])          # 重放该 token 的缓存
+            self.ln2.forward(res1[t])        # 重放该 token 的缓存（输入是 res1，不是 ln2 的输出）
             gg, dx = self.ln2.backward(d_h2[t])
             for j in range(d):
                 g_ln2[j] += gg[j]
@@ -99763,7 +100483,7 @@ class LlamaBlock:
         g_ln1 = self.grads["ln1_gamma"]
         d_x = [list(row) for row in d_res1]
         for t in range(T):
-            self.ln1.forward(h1[t])
+            self.ln1.forward(seq[t])
             gg, dx = self.ln1.backward(d_ln1_out[t])
             for j in range(d):
                 g_ln1[j] += gg[j]
@@ -100867,6 +101587,57 @@ class ConvNeXt:
 # ============================================================================
 #  Main: 回归 + 分类 + CNN 完整示例
 # ============================================================================
+
+
+# ---------------------------------------------------------------------------
+# seed 作用域：下面这些类的构造函数接受 seed，但内部各层的初始化用的是全局 random，
+# 同一个 seed 建两次权重不同（seed 形同虚设）。这里统一给它们的 __init__ 套一层：
+# 给了整数 seed 时，在构造期间临时 random.seed(seed)，构造完原样恢复全局随机状态。
+# 嵌套构造（外层已经在 seed 作用域内）时不再重新播种，否则同 seed 的多个子层会拿到
+# 完全相同的随机序列。
+# ---------------------------------------------------------------------------
+_SEED_SCOPE_DEPTH = [0]
+
+
+def _seed_scoped_init(init):
+    import functools as _ft
+    import inspect as _insp
+    sig = _insp.signature(init)
+
+    @_ft.wraps(init)
+    def wrapper(self, *args, **kwargs):
+        try:
+            seed = sig.bind_partial(self, *args, **kwargs).arguments.get("seed")
+        except TypeError:
+            seed = None
+        if (isinstance(seed, bool) or not isinstance(seed, int)
+                or _SEED_SCOPE_DEPTH[0] > 0):
+            return init(self, *args, **kwargs)
+        state = random.getstate()
+        random.seed(seed)
+        _SEED_SCOPE_DEPTH[0] += 1
+        try:
+            return init(self, *args, **kwargs)
+        finally:
+            _SEED_SCOPE_DEPTH[0] -= 1
+            random.setstate(state)
+    wrapper._seed_scoped = True
+    return wrapper
+
+
+for _seed_cls_name in (
+        "BigBirdAttention", "DeBERTaModel", "FTTransformer", "Graphormer",
+        "GraphormerLayer", "ITransformer", "JambaModel", "MambaModel",
+        "MetaFormerBlock", "PerformerAttention", "PoolFormerBlock", "RWKVModel",
+        "ReformerAttention", "RetNetModel", "SwinV2Block", "VMamba",
+        "VMambaBlock", "VMambaClassifier", "VQVAE", "XLSTMModel",
+        "DeepSeekV3Block", "GriffinBlock", "StripedHyenaBlock"):
+    _seed_cls = globals().get(_seed_cls_name)
+    if _seed_cls is not None and "__init__" in vars(_seed_cls) \
+            and not getattr(vars(_seed_cls)["__init__"], "_seed_scoped", False):
+        _seed_cls.__init__ = _seed_scoped_init(vars(_seed_cls)["__init__"])
+del _seed_cls_name, _seed_cls
+
 
 if __name__ == "__main__":
 
